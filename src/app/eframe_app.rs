@@ -226,6 +226,12 @@ impl eframe::App for ImageViewerApp {
         // logic() also runs when a deferred child viewport repaints; pixels_per_point and
         // style there are wrong and would corrupt dark-theme widget colors on the main window.
         self.sync_theme_and_visuals(&ctx);
+        self.poll_classification(&ctx);
+        self.poll_preview(&ctx);
+        self.poll_image_copy(&ctx);
+        if self.draw_image_editor(ui, frame) {
+            return;
+        }
         self.sync_directory_tree_keyboard_focus_with_viewports(&ctx);
         let embedded_nav_available = ui.available_rect_before_wrap();
         self.bootstrap_embedded_directory_tree_panel_layout(&ctx, embedded_nav_available);
@@ -236,9 +242,11 @@ impl eframe::App for ImageViewerApp {
         self.handle_keyboard(&ctx);
 
         self.prepare_directory_tree_file_list_viewport(&ctx);
+        self.draw_preview_bar(ui);
 
         // Draw image canvas (fills the remaining central area)
-        self.draw_image_canvas_ui(ui, frame);
+        self.draw_categories_and_canvas(ui, frame);
+        self.draw_copy_notice(&ctx);
 
         if self.is_printing.load(std::sync::atomic::Ordering::Relaxed) {
             egui::Window::new(if cfg!(not(target_os = "windows")) {

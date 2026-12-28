@@ -2611,6 +2611,10 @@ pub(crate) fn make_test_app() -> ImageViewerApp {
         context_menu_viewport: None,
         context_menu_label_cache: None,
         current_rotation: 0,
+        view_brightness: Default::default(),
+        categories: Default::default(),
+        image_copy: Default::default(),
+        document_preview: Default::default(),
         tile_upload_quota: 32,
         cached_audio_devices: Vec::new(),
         music_hud_drag_offset: Vec2::ZERO,
@@ -2649,7 +2653,7 @@ pub(crate) fn make_test_app() -> ImageViewerApp {
         hidden_to_tray: false,
         pending_hide_to_tray: false,
         tray_cmd_rx: crossbeam_channel::never(),
-        copy_cut_overwrite_if_exists: false,
+        file_change_pending: false,
     }
 }
 

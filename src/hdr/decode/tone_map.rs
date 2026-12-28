@@ -317,13 +317,16 @@ pub(crate) fn encode_linear_display_referred_srgb8(
 
 #[inline]
 fn use_direct_srgb_sdr_fallback(metadata: &HdrImageMetadata, tf: HdrTransferFunction) -> bool {
-    // Display-referred / unreferenced / gain-map-base content (non-HDR 16-bit,
-    // sRGB-tagged, or untagged sRGB) is already in the display's native [0,1]
-    // range; Reinhard tone-mapping would darken it.
-    // Scene-linear content (32-bit float, PQ/HLG 16-bit) must go through
-    // Reinhard to safely compress HDR headroom into SDR range.
-    matches!(tf, HdrTransferFunction::Srgb | HdrTransferFunction::Linear)
-        && metadata.reference != HdrReference::SceneLinear
+    // Unknown linear float data may contain scene highlights. Only explicitly
+    // display-referred linear images can bypass compression without clipping.
+    match tf {
+        HdrTransferFunction::Srgb => metadata.reference != HdrReference::SceneLinear,
+        HdrTransferFunction::Linear => matches!(
+            metadata.reference,
+            HdrReference::DisplayReferred | HdrReference::SdrGainMapBase
+        ),
+        _ => false,
+    }
 }
 
 /// [`use_direct_srgb_sdr_fallback`] only: unmanaged **IEC 61966‑2‑1 display‑referred** sRGB without filmic

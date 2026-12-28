@@ -15,14 +15,20 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use super::imports::*;
-use windows::Win32::Foundation::S_FALSE;
+use std::cell::Cell;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::core::HRESULT;
 
 const RPC_E_CHANGED_MODE: HRESULT = HRESULT(0x8001_0106_u32 as i32);
 
+thread_local! {
+    static GUARD_COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
 pub struct ComGuard {
     should_uninitialize: bool,
+    // CoUninitialize must be called on the same thread as CoInitializeEx.
+    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
 impl ComGuard {
@@ -35,23 +41,27 @@ impl ComGuard {
     pub fn new() -> windows::core::Result<Self> {
         unsafe {
             let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-            if hr.is_ok() {
-                return Ok(Self {
-                    should_uninitialize: hr != S_FALSE,
-                });
+            if hr.is_err() && hr != RPC_E_CHANGED_MODE {
+                return Err(hr.into());
             }
-            if hr == RPC_E_CHANGED_MODE {
-                return Ok(Self {
-                    should_uninitialize: false,
-                });
-            }
-            Err(hr.into())
+            GUARD_COUNT.set(GUARD_COUNT.get() + 1);
+            Ok(Self {
+                // Both S_OK and S_FALSE increment the per-thread COM count.
+                should_uninitialize: hr.is_ok(),
+                _thread: std::marker::PhantomData,
+            })
         }
     }
 }
 
 impl Drop for ComGuard {
     fn drop(&mut self) {
+        GUARD_COUNT.set(GUARD_COUNT.get() - 1);
+        if GUARD_COUNT.get() == 0 {
+            // A TLS destructor may run after COM has unloaded WindowsCodecs.
+            // Release cached interfaces while the apartment still exists.
+            super::imports::release_wic_factory();
+        }
         if self.should_uninitialize {
             unsafe {
                 CoUninitialize();

@@ -170,12 +170,7 @@ impl ImageViewerApp {
         self.reset_directory_tree_file_list_for_scan();
         #[cfg(feature = "preload-debug")]
         let after_cleanup_ms = crate::preload_debug::elapsed_ms(load_started);
-        self.pan_offset = Vec2::ZERO;
-        // Match `navigate_to` / file-open semantics: prior folder's manual zoom and rotation
-        // must not carry over (fit scale is multiplied by `zoom_factor`, so a leftover ~7.5×
-        // reads as ~232% OSD instead of ~31% on a fresh directory).
-        self.set_zoom_factor(1.0);
-        self.current_rotation = 0;
+        self.reset_image_view();
         self.error_message = None;
         self.is_font_error = false;
         let dir_name = dir
@@ -600,6 +595,7 @@ impl ImageViewerApp {
                                     self.invalidate_random_slideshow_order();
                                     self.set_current_index(0);
 
+                                    self.view_brightness.clear();
                                     let fallback_path = self.image_files[0].clone();
                                     self.loader.request_load(
                                         0,
@@ -625,9 +621,7 @@ impl ImageViewerApp {
                             );
                             self.invalidate_random_slideshow_order();
 
-                            self.set_zoom_factor(1.0);
-                            self.pan_offset = Vec2::ZERO;
-                            self.current_rotation = 0;
+                            self.reset_image_view();
 
                             self.resolve_initial_position();
                         }

@@ -29,7 +29,7 @@ use crate::constants::PSD_V1_ASYNC_DECODE_TIMEOUT;
 use crate::hdr::heif::{
     HeifDirectoryTreeStripOutcome, HeifThumbProbe, try_heif_directory_tree_strip,
 };
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 use crate::loader::apply_exif_orientation_to_image_data;
 use crate::loader::downsample_decoded_for_strip;
 use crate::loader::metadata::ExifThumbProbe;
@@ -112,6 +112,10 @@ pub(crate) fn strip_path_provides_reusable_static_full_decode(path: &Path) -> bo
     let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
         return false;
     };
+    let hint = ext.to_ascii_lowercase();
+    if crate::formats::is_legacy_image(&hint) {
+        return !matches!(hint.as_str(), "pfm" | "mng");
+    }
     ["tif", "tiff", "psd", "psb"]
         .iter()
         .any(|candidate| ext.eq_ignore_ascii_case(candidate))
@@ -178,6 +182,11 @@ pub(crate) fn generate_directory_tree_thumb_decode_from_path(
     cancel: &crate::loader::DecodeCancelFlag,
 ) -> Result<DirectoryTreeThumbDecode, String> {
     crate::loader::check_decode_cancel_str(Some(cancel.as_atomic()))?;
+    if crate::preview::is_preview(path) {
+        let (preview, size) =
+            crate::preview::load(path, Default::default(), Some(max_side), cancel)?;
+        return Ok(DirectoryTreeThumbDecode::new(preview, size, None, false));
+    }
     // Single stat: reject + pass known length to map_file_with_len, avoiding a second file open.
     let len = match std::fs::metadata(path) {
         Ok(m) if m.len() >= crate::constants::MIN_IMAGE_FILE_BYTES => m.len(),
@@ -190,6 +199,26 @@ pub(crate) fn generate_directory_tree_thumb_decode_from_path(
     let mmap = crate::mmap_util::map_file_with_len(path, len)
         .ok()
         .map(|(m, _)| Arc::new(m));
+    if let Some(data) = mmap.as_deref()
+        && super::jpeg2000::matches(data)
+    {
+        let (preview, logical) = super::jpeg2000::decode(data, Some(max_side), cancel)?;
+        return Ok(DirectoryTreeThumbDecode::new(preview, logical, None, false));
+    }
+    if let Some(bytes) = mmap.as_deref()
+        && matches!(bytes.get(..2), Some(b"PF" | b"Pf"))
+        && super::legacy::signature(bytes) == Some("pfm")
+    {
+        let (preview, size) = super::legacy::pfm_preview(bytes, cancel, max_side)?;
+        return Ok(DirectoryTreeThumbDecode::new(preview, size, None, false));
+    }
+    if path_extension_ascii_lower(path).is_some_and(|ext| super::svg::is_extension(&ext))
+        && let Some(data) = mmap.as_deref()
+        && image::guess_format(data).is_err()
+    {
+        let (preview, logical) = super::svg::decode(data, Some(max_side))?;
+        return Ok(DirectoryTreeThumbDecode::new(preview, logical, None, false));
+    }
     let (exif, exif_probe, exif_probe_detail) = match mmap.as_deref() {
         Some(data) => extract_exif_thumbnail_from_mmap_probed(data, path),
         None => extract_exif_thumbnail_probed(path),
@@ -416,6 +445,22 @@ pub(crate) fn generate_directory_tree_thumb_decode_from_path(
         );
         return Err(defer_reason.to_string());
     }
+    if let Some(ext) = path_extension_ascii_lower(path)
+        && crate::formats::is_legacy_image(&ext)
+        && let Some(bytes) = mmap.as_deref()
+        && !super::legacy::use_standard_loader(&ext, bytes)
+    {
+        let data = super::legacy::decode(&ext, bytes, cancel, true)?;
+        let size = logical_size_from_image_data(&data);
+        let thumb = preview_from_image_data(&data, max_side)?;
+        // Never promote a single MNG frame or a tone-mapped HDR preview to the source.
+        let reusable = if ext == "mng" || super::legacy::signature(bytes) == Some("mng") {
+            None
+        } else {
+            reusable_full_decoded_from_image_data(&data)
+        };
+        return Ok(DirectoryTreeThumbDecode::new(thumb, size, reusable, false));
+    }
     if let Some(result) = try_static_raster_strip_fast_path(path, mmap.as_deref(), max_side) {
         match result {
             Ok(strip) => {
@@ -436,9 +481,19 @@ pub(crate) fn generate_directory_tree_thumb_decode_from_path(
             }
         }
     }
-    let path_buf = path.to_path_buf();
     crate::loader::check_decode_cancel_str(Some(cancel.as_atomic()))?;
-    let image_data = open_image_data_for_directory_tree_thumb(&path_buf, mmap.clone(), cancel)?;
+    let ext = super::path_ext_lower(path);
+    let raw = crate::raw_processor::is_raw_extension(&ext)
+        || (matches!(ext.as_ref(), "tif" | "tiff") && tiff_is_raw(path, mmap.as_deref()));
+    if raw {
+        let (data, source_size) = raw_strip_image(path, mmap.as_deref())?;
+        crate::loader::check_decode_cancel_str(Some(cancel.as_atomic()))?;
+        let preview = preview_from_image_data(&data, max_side)?;
+        let logical = source_size.unwrap_or_else(|| logical_size_from_image_data(&data));
+        // The embedded JPEG and half-size demosaic are never the main RAW asset.
+        return Ok(DirectoryTreeThumbDecode::new(preview, logical, None, false));
+    }
+    let image_data = open_image_data_for_directory_tree_thumb(path, mmap.clone(), cancel)?;
     crate::loader::check_decode_cancel_str(Some(cancel.as_atomic()))?;
     let logical = logical_size_from_image_data(&image_data);
 
@@ -564,7 +619,7 @@ fn open_image_data_for_directory_tree_thumb(
     cancel: &crate::loader::DecodeCancelFlag,
 ) -> Result<ImageData, String> {
     crate::loader::check_decode_cancel_str(Some(cancel.as_atomic()))?;
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "macos")]
     let file_bytes = file_mmap.as_deref().map(|m| m.as_ref());
     let file_name = path
         .file_name()
@@ -619,11 +674,7 @@ fn open_image_data_for_directory_tree_thumb(
         return Err(STRIP_DEFER_SLOW_STATIC_FULL_DECODE.to_string());
     }
 
-    if crate::raw_processor::is_raw_extension(&ext) {
-        return open_raw_image_data_for_directory_tree_thumb(path, file_mmap.as_deref());
-    }
-
-    if path_has_extension(path, "jpg") || path_has_extension(path, "jpeg") {
+    if crate::formats::is_jpeg_extension(&ext) {
         return load_primary_with_detection_fallback(
             path,
             file_name.as_str(),
@@ -656,18 +707,6 @@ fn open_image_data_for_directory_tree_thumb(
     }
 
     if path_has_extension(path, "tif") || path_has_extension(path, "tiff") {
-        let tiff_is_raw = file_mmap
-            .as_deref()
-            .map(|data| super::tiff_raw_sniff::tiff_may_be_camera_raw_bytes(data))
-            .unwrap_or_else(|| crate::loader::tiff_may_be_camera_raw(path));
-        if tiff_is_raw
-            && file_mmap
-                .as_deref()
-                .map(|data| crate::raw_processor::probe_libraw_can_open_bytes(data))
-                .unwrap_or_else(|| crate::raw_processor::probe_libraw_can_open(path))
-        {
-            return open_raw_image_data_for_directory_tree_thumb(path, file_mmap.as_deref());
-        }
         return load_primary_with_detection_fallback(
             path,
             file_name.as_str(),
@@ -735,10 +774,7 @@ fn open_image_data_for_directory_tree_thumb(
         .result;
     }
 
-    if path_has_extension(path, "heif")
-        || path_has_extension(path, "heic")
-        || path_has_extension(path, "hif")
-    {
+    if super::modern::is_heif_path(path) {
         return load_primary_with_detection_fallback(
             path,
             file_name.as_str(),
@@ -765,13 +801,18 @@ fn open_image_data_for_directory_tree_thumb(
         .result;
     }
 
-    let reg = crate::formats::get_registry().read();
-    if reg.extensions.contains(ext.as_ref()) && !is_maybe_animated(ext.as_ref()) {
+    // WIC may need to read the registry again while the discovery writer is queued.
+    let registered = crate::formats::get_registry()
+        .read()
+        .extensions
+        .contains(ext.as_ref());
+    if registered && ext != "dds" && !is_maybe_animated(ext.as_ref()) {
         #[cfg(target_os = "windows")]
         if let Ok(img) =
             crate::wic::load_via_wic(path, high_quality, None, Some(cancel.as_atomic()))
         {
-            return Ok(apply_exif_orientation_to_image_data(path, img, file_bytes));
+            // WIC already applied orientation, just like the main image path.
+            return Ok(img);
         }
         #[cfg(target_os = "macos")]
         if let Ok(img) = crate::macos_image_io::load_via_image_io(
@@ -807,34 +848,59 @@ fn open_image_data_for_directory_tree_thumb(
     .result
 }
 
-fn open_raw_image_data_for_directory_tree_thumb(
+fn tiff_is_raw(path: &Path, mmap: Option<&memmap2::Mmap>) -> bool {
+    mmap.map(|data| super::tiff_raw_sniff::tiff_may_be_camera_raw_bytes(data))
+        .unwrap_or_else(|| crate::loader::tiff_may_be_camera_raw(path))
+        && mmap
+            .map(|data| crate::raw_processor::probe_libraw_can_open_bytes(data))
+            .unwrap_or_else(|| crate::raw_processor::probe_libraw_can_open(path))
+}
+
+/// A cold RAW thumbnail can be a half-size develop. Keep the output grid
+/// from identify separately so it doesn't replace the original dimensions.
+fn raw_strip_image(
     path: &Path,
     file_mmap: Option<&memmap2::Mmap>,
-) -> Result<ImageData, String> {
-    match open_raw_processor_with_preview(path, None) {
-        Ok((processor, preview_opt, _, _)) => {
-            if let Some(preview) = preview_opt {
-                return Ok(make_image_data(preview));
-            }
-            let (width, height) = processor.developed_output_dimensions();
-            if width > 0 && height > 0 {
-                log::debug!(
-                    "[DirectoryTree] RAW {:?} has no embedded preview ({}x{}); trying platform fallback",
-                    path.file_name().unwrap_or_default(),
-                    width,
-                    height
-                );
-            }
-            platform_still_image_fallback(path, Some(processor), file_mmap)
-        }
+) -> Result<(ImageData, Option<(u32, u32)>), String> {
+    let (mut processor, embedded, _, flip) = match open_raw_processor_with_preview(path, None) {
+        Ok(opened) => opened,
         Err(err) => {
             log::debug!(
-                "[DirectoryTree] LibRaw open failed for {:?}: {err}; trying platform fallback",
+                "[DirectoryTree] LibRaw open failed for {:?}: {err}",
                 path.file_name().unwrap_or_default()
             );
-            platform_still_image_fallback(path, None, file_mmap)
+            return platform_still_image_fallback(path, None, file_mmap).map(|im| (im, None));
+        }
+    };
+    if let Some(preview) = embedded {
+        return Ok((make_image_data(preview), None));
+    }
+    let (mut w, mut h) = processor.developed_output_dimensions();
+    let aspect = processor.pixel_aspect();
+    if aspect.is_finite() && aspect > 0.0 && (aspect - 1.).abs() > 0.001 {
+        // Old cameras such as the DC20 use non-square pixels. LibRaw crops
+        // and stretches in a different order at half size, so use the exact
+        // full grid for these small sensors.
+        if w > 0 && h > 0 && u64::from(w) * u64::from(h) <= 1_000_000 {
+            let img = processor.develop()?.into_rgba8();
+            return Ok((
+                make_image_data(DecodedImage::new(img.width(), img.height(), img.into_raw())),
+                None,
+            ));
+        }
+        if aspect > 1.0 {
+            w = (w as f64 * aspect).round() as u32
+        } else {
+            h = (h as f64 / aspect).round() as u32
         }
     }
+    if flip & 4 != 0 {
+        std::mem::swap(&mut w, &mut h)
+    }
+    let image = platform_still_image_fallback(path, Some(processor), file_mmap)?;
+    let (pw, ph) = logical_size_from_image_data(&image);
+    let size = preview_aspect_matches_logical(pw, ph, w, h).then_some((w, h));
+    Ok((image, size))
 }
 
 fn raw_strip_libraw_fallback(
@@ -864,16 +930,14 @@ fn platform_still_image_fallback(
     opened_processor: Option<crate::raw_processor::RawProcessor>,
     file_mmap: Option<&memmap2::Mmap>,
 ) -> Result<ImageData, String> {
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "macos")]
     let file_bytes = file_mmap.map(|m| m.as_ref());
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     let _ = file_mmap;
     #[cfg(target_os = "windows")]
     {
         match crate::wic::load_via_wic(path, false, None, None) {
-            Ok(img) => {
-                return Ok(apply_exif_orientation_to_image_data(path, img, file_bytes));
-            }
+            Ok(img) => return Ok(img),
             Err(wic_err) => {
                 log::debug!(
                     "[DirectoryTree] WIC strip fallback failed for {:?}: {wic_err}; trying LibRaw half-size develop",
@@ -995,7 +1059,7 @@ fn tiled_source_preview(
 
 /// Try to produce a strip thumbnail from a baseline JPEG using DCT-domain scaling.
 ///
-/// Returns `None` when the file is not a `.jpg`/`.jpeg` or no mmap data is
+/// Returns `None` when the file lacks a JPEG extension or no mmap data is
 /// available.  Ultra HDR / JPEG_R images are also handled here; the gain map is
 /// intentionally ignored because the strip only needs a fast SDR preview.  On
 /// success the aspect ratio is guaranteed to match the logical size because DCT
@@ -1005,7 +1069,11 @@ fn try_jpeg_dct_strip_fast_path(
     mmap: Option<&memmap2::Mmap>,
     max_side: u32,
 ) -> OptionalStripResult {
-    if !path_has_extension(path, "jpg") && !path_has_extension(path, "jpeg") {
+    if !path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(crate::formats::is_jpeg_extension)
+    {
         return None;
     }
     let data = mmap?;

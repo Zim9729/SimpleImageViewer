@@ -561,12 +561,16 @@ impl ImageViewerApp {
                 draw_sdr_texture_plane(
                     ui,
                     screen_rect,
-                    texture.id(),
+                    self.view_brightness.texture(texture.id()),
                     unrotated_final_dest,
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE.linear_multiply(tp.alpha),
                     &final_layout,
                 );
+                #[cfg(windows)]
+                if !tp.is_animating {
+                    self.draw_cad_detail(ui, screen_rect, &final_layout, texture.id());
+                }
             }
         }
     }

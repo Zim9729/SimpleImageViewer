@@ -97,9 +97,34 @@ fn discover_wic_codecs() -> windows::core::Result<()> {
                                 .trim_start_matches('*')
                                 .trim_start_matches('.')
                                 .to_lowercase();
-                            if !normalized_ext.is_empty()
-                                && !reg.extensions.contains(&normalized_ext)
+                            if normalized_ext.is_empty() {
+                                continue;
+                            }
+                            // These types can be scanned before discovery finishes.
+                            // Keep the CLSID for codecs that require explicit creation.
+                            if let Some(format) = reg
+                                .formats
+                                .iter_mut()
+                                .find(|f| f.extension == normalized_ext)
                             {
+                                if matches!(
+                                    normalized_ext.as_str(),
+                                    "avci"
+                                        | "avcs"
+                                        | "cur"
+                                        | "dib"
+                                        | "exif"
+                                        | "heics"
+                                        | "heifs"
+                                        | "icon"
+                                        | "jxr"
+                                        | "rle"
+                                        | "wdp"
+                                        | "hdp"
+                                ) {
+                                    format.wic_clsid.get_or_insert(clsid_bytes);
+                                }
+                            } else {
                                 reg.add_format(ImageFormat {
                                     extension: normalized_ext,
                                     group,

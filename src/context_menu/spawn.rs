@@ -98,7 +98,7 @@ fn format_shell_execute_parameters(args: &[String]) -> String {
 }
 
 #[cfg(target_os = "windows")]
-fn shell_execute(file: &str, parameters: Option<&str>) -> Result<(), String> {
+pub(crate) fn shell_execute(file: &str, parameters: Option<&str>) -> Result<(), String> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;

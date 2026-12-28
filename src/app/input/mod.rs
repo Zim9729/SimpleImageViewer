@@ -94,6 +94,10 @@ const HOTKEY_MAP: &[HotkeyBinding] = &[
     },
     HotkeyBinding {
         modifiers: M_CTRL,
+        key: egui::Key::E,
+    },
+    HotkeyBinding {
+        modifiers: M_CTRL,
         key: egui::Key::P,
     },
     #[cfg(not(target_os = "windows"))]
@@ -215,10 +219,15 @@ pub(super) fn app_action_from_hotkey_action_id(action: HotkeyActionId) -> AppAct
         HotkeyActionId::ToggleOsd => AppAction::ToggleOSD,
         HotkeyActionId::RotateCw => AppAction::RotateCW,
         HotkeyActionId::RotateCcw => AppAction::RotateCCW,
-        HotkeyActionId::HdrExposureUp => AppAction::HdrExposureUp,
-        HotkeyActionId::HdrExposureDown => AppAction::HdrExposureDown,
+        HotkeyActionId::HdrExposureUp => AppAction::BrightnessUp,
+        HotkeyActionId::HdrExposureDown => AppAction::BrightnessDown,
+        HotkeyActionId::BrightnessReset => AppAction::BrightnessReset,
         HotkeyActionId::DeleteToRecycleBin => AppAction::Delete,
         HotkeyActionId::PermanentDelete => AppAction::PermanentDelete,
+        HotkeyActionId::CopyImage => AppAction::CopyImage,
+        HotkeyActionId::Categories => AppAction::Categories,
+        HotkeyActionId::UndoCategory => AppAction::UndoCategory,
+        HotkeyActionId::EditImage => AppAction::Edit,
         HotkeyActionId::PrintCurrent => AppAction::Print,
         HotkeyActionId::ToggleGoto => AppAction::ToggleGoto,
         HotkeyActionId::ToggleSlideshow => AppAction::ToggleAutoSwitch,

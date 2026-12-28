@@ -142,6 +142,9 @@ fn jpeg_disk_tile_pixels_match_full_decode() {
     let ImageData::Tiled(src) = image else {
         panic!("expected disk Tiled JPEG");
     };
+    let edit = src.read_edit_pixels().unwrap().expect("editable JPEG");
+    assert_eq!(edit.as_slice(), full.as_slice());
+    assert!(src.full_pixels().is_none());
     let x = 5;
     let y = 4;
     let tw = 11;

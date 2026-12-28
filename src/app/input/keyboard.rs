@@ -86,6 +86,12 @@ impl ImageViewerApp {
 
     /// Layer 1: Input handling for the main window (normal operation).
     fn handle_main_window_input(&mut self, ctx: &Context) {
+        if ctx.text_edit_focused()
+            || self.handle_category_keys(ctx)
+            || self.handle_preview_keys(ctx)
+        {
+            return;
+        }
         let mut action: Option<AppAction> = None;
         let mut esc_consumed = false;
 
@@ -145,6 +151,10 @@ impl ImageViewerApp {
 
 fn input_hotkey_chords(i: &egui::InputState) -> impl Iterator<Item = KeyChord> + '_ {
     let key_chords = i.events.iter().filter_map(|ev| {
+        // Native egui-winit replaces Ctrl+C with Event::Copy before key dispatch.
+        if matches!(ev, egui::Event::Copy) {
+            return Some(KeyChord::from_input_event(Key::C, egui::Modifiers::CTRL));
+        }
         let egui::Event::Key {
             key,
             pressed: true,

@@ -40,6 +40,20 @@ pub struct ContextMenuBuiltinDescriptor {
 
 pub const CONTEXT_MENU_BUILTINS: &[ContextMenuBuiltinDescriptor] = &[
     ContextMenuBuiltinDescriptor {
+        id: "categories",
+        label_key: "sort.title",
+        source: BuiltinActionSource::HotkeyAction(HotkeyActionId::Categories),
+        hotkey_action: Some(HotkeyActionId::Categories),
+        default_enabled: true,
+    },
+    ContextMenuBuiltinDescriptor {
+        id: "copy_image",
+        label_key: "sort.copy_image",
+        source: BuiltinActionSource::HotkeyAction(HotkeyActionId::CopyImage),
+        hotkey_action: Some(HotkeyActionId::CopyImage),
+        default_enabled: true,
+    },
+    ContextMenuBuiltinDescriptor {
         id: "copy_path",
         label_key: "ctx.copy_path",
         source: BuiltinActionSource::ExistingContextMenuOnly,
@@ -115,6 +129,20 @@ pub const CONTEXT_MENU_BUILTINS: &[ContextMenuBuiltinDescriptor] = &[
         source: BuiltinActionSource::HotkeyAction(HotkeyActionId::ToggleOsd),
         hotkey_action: Some(HotkeyActionId::ToggleOsd),
         default_enabled: false,
+    },
+    ContextMenuBuiltinDescriptor {
+        id: "edit_image",
+        label_key: "ctx.edit_image",
+        source: BuiltinActionSource::HotkeyAction(HotkeyActionId::EditImage),
+        hotkey_action: Some(HotkeyActionId::EditImage),
+        default_enabled: true,
+    },
+    ContextMenuBuiltinDescriptor {
+        id: "view_brightness",
+        label_key: "edit.brightness",
+        source: BuiltinActionSource::ExistingContextMenuOnly,
+        hotkey_action: None,
+        default_enabled: true,
     },
     ContextMenuBuiltinDescriptor {
         id: "rotate_ccw",
@@ -217,6 +245,7 @@ pub fn hotkey_actions_allowed_in_context_menu() -> Vec<HotkeyActionId> {
         HotkeyActionId::HdrExposureDown,
         HotkeyActionId::DeleteToRecycleBin,
         HotkeyActionId::PermanentDelete,
+        HotkeyActionId::EditImage,
         HotkeyActionId::PrintCurrent,
         HotkeyActionId::ToggleFullscreen,
         HotkeyActionId::ExitFullscreen,
@@ -370,7 +399,7 @@ pub fn default_context_menu_config_file() -> ContextMenuConfigFile {
     for desc in CONTEXT_MENU_BUILTINS {
         if matches!(
             desc.id,
-            "view_exif" | "rotate_ccw" | "print_current" | "set_wallpaper" | "toggle_fullscreen"
+            "view_exif" | "edit_image" | "print_current" | "set_wallpaper" | "toggle_fullscreen"
         ) {
             items.push(ContextMenuEntry::separator());
         }

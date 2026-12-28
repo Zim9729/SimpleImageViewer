@@ -27,11 +27,14 @@ mod gain_map_strip;
 mod hdr_formats;
 mod hdr_strip_fast;
 mod jpeg;
+mod jpeg2000;
+mod legacy;
 mod modern;
 mod raster;
 mod raw;
 pub(crate) use raw::open_raw_processor_with_preview;
 mod strip_downsample;
+mod svg;
 mod tiff_raw_sniff;
 
 pub(crate) use directory_tree_thumb::{
@@ -143,12 +146,64 @@ pub(crate) fn load_image_file(request: ImageLoadRequest<'_>) -> LoadResult {
     // Retained when primary decode mapped the file so tiled EXIF thumbs skip a second map_file.
     let mut retained_mmap: Option<std::sync::Arc<memmap2::Mmap>> = None;
     let result = (|| -> Result<ImageData, crate::loader::DecodeError> {
+        if crate::preview::supported(&ext) {
+            let result = crate::preview::load(path, Default::default(), None, &cancel);
+            crate::loader::check_decode_cancel(Some(cancel.as_atomic()))?;
+            return result
+                .map(|(image, _)| ImageData::Static(image))
+                .map_err(Into::into);
+        }
         // Size check: orchestrator already rejects tiny files before spawn; decode paths that
         // mmap also enforce MIN_IMAGE_FILE_BYTES inside `map_file` (single metadata() call).
         let is_system_native = {
             let reg = crate::formats::get_registry().read();
             reg.extensions.contains(ext.as_ref())
         };
+
+        if crate::formats::is_legacy_image(&ext) {
+            let data = detect::mmap_for_content_detection(path)?;
+            if legacy::use_standard_loader(&ext, &data) {
+                return detect::load_via_content_detection(
+                    path,
+                    Some(data),
+                    hdr_target_capacity,
+                    hdr_tone_map,
+                )
+                .map_err(Into::into);
+            }
+            return legacy::decode(&ext, &data, &cancel, false).map_err(Into::into);
+        }
+
+        // Use the same self-contained renderer on all platforms, before WIC/ImageIO.
+        if crate::formats::JPEG2000_EXTENSIONS.contains(&ext.as_ref()) {
+            let mmap = detect::mmap_for_content_detection(path)?;
+            if !jpeg2000::matches(&mmap) {
+                return detect::load_via_content_detection(
+                    path,
+                    Some(mmap),
+                    hdr_target_capacity,
+                    hdr_tone_map,
+                )
+                .map_err(Into::into);
+            }
+            let (image, _) = jpeg2000::decode(&mmap, None, &cancel)?;
+            return Ok(make_image_data(image));
+        }
+        if svg::is_extension(&ext) {
+            let mmap = detect::mmap_for_content_detection(path)?;
+            if image::guess_format(&mmap).is_ok() {
+                return detect::load_via_content_detection(
+                    path,
+                    Some(mmap),
+                    hdr_target_capacity,
+                    hdr_tone_map,
+                )
+                .map_err(Into::into);
+            }
+            let (decoded, _) = svg::decode(&mmap, None)?;
+            crate::loader::check_decode_cancel_str(Some(cancel.as_atomic()))?;
+            return Ok(make_image_data(decoded));
+        }
 
         if ext == "exr" {
             let outcome = load_primary_with_detection_fallback(
@@ -248,7 +303,7 @@ pub(crate) fn load_image_file(request: ImageLoadRequest<'_>) -> LoadResult {
             return Ok(out.image);
         }
 
-        if ext == "jpg" || ext == "jpeg" {
+        if crate::formats::is_jpeg_extension(&ext) {
             let outcome = load_primary_with_detection_fallback(
                 path,
                 file_name,
@@ -393,7 +448,7 @@ pub(crate) fn load_image_file(request: ImageLoadRequest<'_>) -> LoadResult {
             return outcome.result.map_err(Into::into);
         }
 
-        if ext == "heif" || ext == "heic" || ext == "hif" {
+        if crate::formats::is_heif_extension(&ext) {
             let outcome = load_primary_with_detection_fallback(
                 path,
                 file_name,
@@ -421,7 +476,7 @@ pub(crate) fn load_image_file(request: ImageLoadRequest<'_>) -> LoadResult {
             return outcome.result.map_err(Into::into);
         }
 
-        if is_system_native && !is_maybe_animated(&ext) {
+        if is_system_native && ext != "dds" && !is_maybe_animated(&ext) {
             #[cfg(target_os = "windows")]
             if let Ok(img) =
                 crate::wic::load_via_wic(path, high_quality, None, Some(cancel.as_atomic()))
@@ -827,7 +882,7 @@ fn is_hdr_capacity_sensitive_load(
     path: &Path,
     result: &Result<ImageData, crate::loader::DecodeError>,
 ) -> bool {
-    let is_jpeg = ext == "jpg" || ext == "jpeg";
+    let is_jpeg = crate::formats::is_jpeg_extension(ext);
     let is_raw = crate::raw_processor::is_raw_extension(ext);
     let is_psd = ext == "psd" || ext == "psb";
     (is_jpeg

@@ -97,4 +97,5 @@ pub enum ActiveModal {
     /// Pixel region grid dialog.
     PixelRegion(crate::ui::dialogs::pixel_region_dialog::State),
     FileCopyCut(crate::ui::dialogs::file_copy_cut::State),
+    Editor(Box<crate::ui::dialogs::editor::State>),
 }

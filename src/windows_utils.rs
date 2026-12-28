@@ -259,6 +259,71 @@ const FRIENDLY_NAME: &str = "Simple Image Viewer";
 const CAP_PATH: &str = r"Software\SimpleImageViewer\Capabilities";
 const LEGACY_PATH: &str = r"Software\Classes\Applications\SimpleImageViewer.exe";
 
+/// Ask the shell for the effective application, including Windows 11's
+/// current user overrides. Registration by itself does not set the default.
+pub(crate) struct DefaultImageApp {
+    pub(crate) current: bool,
+    pub(crate) name: String,
+}
+
+pub(crate) fn default_image_apps(extensions: Vec<String>) -> Vec<DefaultImageApp> {
+    use windows::Win32::UI::Shell::{
+        ASSOCF_NONE, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+    let _com = crate::wic::ComGuard::new().ok();
+    let current = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_owned));
+    let mut buf = vec![0u16; 32768];
+    extensions
+        .into_iter()
+        .map(|extension| {
+            let ext: Vec<u16> = format!(".{extension}\0").encode_utf16().collect();
+            let mut query = |kind: ASSOCSTR| {
+                let mut len = buf.len() as u32;
+                // The extension is NUL-terminated. len counts writable UTF-16 units
+                // and the returned length includes the trailing NUL.
+                let hr = unsafe {
+                    AssocQueryStringW(
+                        ASSOCF_NONE,
+                        kind,
+                        PCWSTR(ext.as_ptr()),
+                        PCWSTR::null(),
+                        Some(PWSTR(buf.as_mut_ptr())),
+                        &mut len,
+                    )
+                };
+                if hr.0 != 0 || len <= 1 || len as usize > buf.len() {
+                    return String::new();
+                }
+                String::from_utf16_lossy(&buf[..len as usize - 1])
+            };
+            let exe = query(ASSOCSTR_EXECUTABLE);
+            let current = current
+                .as_ref()
+                .is_some_and(|p| p.eq_ignore_ascii_case(&exe));
+            let name = if current {
+                FRIENDLY_NAME.to_owned()
+            } else if std::path::Path::new(&exe)
+                .file_name()
+                .is_some_and(|file| file.eq_ignore_ascii_case("OpenWith.exe"))
+            {
+                rust_i18n::t!("win.assoc_unset").to_string()
+            } else {
+                let name = query(ASSOCSTR_FRIENDLYAPPNAME);
+                // A portable viewer at another path can have the same friendly name.
+                if name == FRIENDLY_NAME && !exe.is_empty() {
+                    exe
+                } else {
+                    name
+                }
+            };
+            DefaultImageApp { current, name }
+        })
+        .collect()
+}
+
 /// Register the application as a handler for the given image extensions.
 /// This writes ProgID, Application Capabilities, RegisteredApplications,
 /// OpenWithProgids entries, and the legacy Applications key.

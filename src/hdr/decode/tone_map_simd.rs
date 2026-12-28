@@ -200,6 +200,10 @@ pub(crate) fn hdr_to_sdr_rgba8_strip_preview(
 
 fn classify_strip_simd_path(buffer: &HdrImageBuffer, tf: HdrTransferFunction) -> StripSimdPath {
     if should_use_iec61966_tone_map_fallback(buffer, tf) {
+        // The IEC vector path takes linear samples, not encoded sRGB codes.
+        if tf == HdrTransferFunction::Srgb {
+            return StripSimdPath::Scalar;
+        }
         return match buffer.color_space {
             HdrColorSpace::LinearSrgb | HdrColorSpace::LinearScRgb => {
                 StripSimdPath::Iec61966SrgbLinearSrgb

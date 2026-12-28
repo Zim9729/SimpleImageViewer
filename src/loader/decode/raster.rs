@@ -31,6 +31,103 @@ use std::time::Duration;
 use super::assemble::{make_hdr_image_data, make_image_data};
 use super::hdr_formats::{is_exr_path, load_hdr};
 
+/// The image crate's ICO decoder rejects PNG entries without an explicit
+/// alpha channel. Use its PNG decoder directly for the largest PNG entry,
+/// including RGB and indexed color. A CUR stores a hotspot in the depth fields.
+fn icon_png(bytes: &[u8]) -> Option<image::codecs::png::PngDecoder<std::io::Cursor<&[u8]>>> {
+    use image::ImageDecoder;
+    let header = bytes.get(..6)?;
+    let count = u16::from_le_bytes([header[4], header[5]]) as usize;
+    let end = 6 + 16 * count;
+    let side = |v: u8| if v == 0 { 256 } else { v as u32 };
+    let (size, _, data) = bytes
+        .get(6..end)?
+        .chunks_exact(16)
+        .filter_map(|entry| {
+            let length = u32::from_le_bytes(entry[8..12].try_into().ok()?) as usize;
+            let start = u32::from_le_bytes(entry[12..16].try_into().ok()?) as usize;
+            if start < end {
+                return None;
+            }
+            let data = bytes.get(start..start.checked_add(length)?)?;
+            let size = (side(entry[0]), side(entry[1]));
+            let depth = if header[2] == 1 {
+                u16::from_le_bytes([entry[6], entry[7]])
+            } else {
+                0
+            };
+            Some((size, depth, data))
+        })
+        .max_by_key(|(size, depth, _)| (size.0 * size.1, *depth))?;
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(data)).ok()?;
+    (decoder.dimensions() == size).then_some(decoder)
+}
+
+/// Shared by the main image and the thumbnail strip. Prefer strong signatures
+/// over suffixes, since e.g. a renamed PNG may have a .tga or .dib suffix.
+pub(super) fn static_decoder<'a>(
+    bytes: &'a [u8],
+    hint: Option<&str>,
+) -> image::ImageResult<Box<dyn image::ImageDecoder + 'a>> {
+    use image::{ImageDecoder, ImageFormat};
+    use std::io::Cursor;
+    let input = Cursor::new(bytes);
+    if matches!(hint, Some("cur" | "ico" | "icon"))
+        && matches!(bytes.get(..4), Some([0, 0, 1 | 2, 0]))
+        && let Some(decoder) = icon_png(bytes)
+    {
+        return Ok(Box::new(decoder));
+    }
+    if bytes.starts_with(b"DDS ") {
+        // WIC and image's built-in decoder only handle a subset of BC formats.
+        let mut decoder = image_extras::dds::DdsDecoder::new(input)?;
+        decoder.set_color_type(image::ColorType::Rgba8)?;
+        return Ok(Box::new(decoder));
+    }
+    if bytes.starts_with(b"icns") {
+        let mut decoder = image_extras::icns::IcnsDecoder::new_with_decode_func(
+            input,
+            Box::new(super::jpeg2000::decode_icon),
+        )?;
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(128 * BYTES_PER_MB);
+        decoder.set_limits(limits)?;
+        return Ok(Box::new(decoder));
+    }
+    if bytes.starts_with(b"\x01\xda") && matches!(bytes.get(2..4), Some([0 | 1, 1 | 2])) {
+        return Ok(Box::new(image_extras::sgi::SgiDecoder::new(input)?));
+    }
+
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    if reader.format().is_none() {
+        match hint {
+            Some("tga" | "targa") => reader.set_format(ImageFormat::Tga),
+            Some("cur" | "icon" | "ico") if bytes.starts_with(b"\0\0\x02\0") => {
+                reader.set_format(ImageFormat::Ico);
+            }
+            // A packed DIB omits the 14-byte BITMAPFILEHEADER.
+            Some("dib" | "rle") => {
+                return Ok(Box::new(
+                    image::codecs::bmp::BmpDecoder::new_without_file_header(input)?,
+                ));
+            }
+            Some("pcx") => return Ok(Box::new(image_extras::pcx::PCXDecoder::new(input)?)),
+            Some("wbmp" | "wbm" | "wap") => {
+                return Ok(Box::new(image_extras::wbmp::WbmpDecoder::new(input)?));
+            }
+            Some("xbm") => return Ok(Box::new(image_extras::xbm::XbmDecoder::new(input)?)),
+            Some("xpm") => return Ok(Box::new(image_extras::xpm::XpmDecoder::new(input)?)),
+            _ => {}
+        }
+    }
+    // Both callers validate dimensions before reading pixels.
+    reader.no_limits();
+    Ok(Box::new(reader.into_decoder()?))
+}
+
 pub(crate) fn load_static_from_mmap(
     path: &Path,
     mmap: &[u8],
@@ -38,8 +135,7 @@ pub(crate) fn load_static_from_mmap(
     hdr_tone_map: HdrToneMapSettings,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ImageData, String> {
-    use image::{ColorType, DynamicImage, ImageDecoder, ImageReader};
-    use std::io::Cursor;
+    use image::{ColorType, DynamicImage, ImageDecoder};
 
     crate::loader::check_decode_cancel_str(cancel)?;
 
@@ -47,13 +143,8 @@ pub(crate) fn load_static_from_mmap(
         return load_hdr(path, hdr_target_capacity, hdr_tone_map, cancel);
     }
 
-    let mut reader = ImageReader::new(Cursor::new(mmap))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?;
-    // Remove the default memory limit (512MB) to allow gigapixel images
-    reader.no_limits();
-
-    let decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let decoder =
+        static_decoder(mmap, Some(&super::path_ext_lower(path))).map_err(|e| e.to_string())?;
     let (width, height) = decoder.dimensions();
     // Malformed headers can claim multi-gigapixel sizes; reject before allocation.
     crate::constants::validate_static_decode_dimensions(width, height)?;
@@ -773,5 +864,5 @@ fn psd_header_requires_disk_tiled(width: u32, height: u32) -> bool {
 /// Returns true if the extension belongs to a format that we prefer to load
 /// via image-rs or the native codec path to preserve animations (GIF, WebP, APNG, JPEG XL).
 pub(crate) fn is_maybe_animated(ext: &str) -> bool {
-    matches!(ext, "gif" | "webp" | "apng" | "png" | "jxl")
+    matches!(ext, "gif" | "webp" | "apng" | "png" | "jxl" | "mng")
 }

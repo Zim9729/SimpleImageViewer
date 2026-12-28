@@ -129,6 +129,7 @@ impl LibTiffTiledSource {
                     }
                 }
             }
+            crate::loader::unpremultiply_rgba8(rgba);
             Some(())
         })?;
 
@@ -388,6 +389,7 @@ impl TiledImageSource for LibTiffTiledSource {
         }
 
         self.release_handle(handle);
+        crate::loader::unpremultiply_rgba8(&mut result);
         (pw, ph, result)
     }
 

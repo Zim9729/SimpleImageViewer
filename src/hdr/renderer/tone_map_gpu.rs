@@ -125,8 +125,11 @@ fn sanitize_scalar_for_linear_srgb_encode(value: f32) -> f32 {
 
 fn encode_sdr(rgb: vec3<f32>, settings: ToneMapSettings) -> vec3<f32> {
     let exposure_scale = exp2(settings.exposure_ev);
-    let use_piecewise_srgb = settings.input_transfer_function == INPUT_TRANSFER_SRGB &&
-        settings.input_reference != INPUT_REFERENCE_SCENE_LINEAR;
+    // Explicit display-linear stills and nonlinear sRGB use the same SDR encoding as the CPU.
+    let use_piecewise_srgb = (settings.input_transfer_function == INPUT_TRANSFER_SRGB &&
+        settings.input_reference != INPUT_REFERENCE_SCENE_LINEAR) ||
+        (settings.input_transfer_function == INPUT_TRANSFER_LINEAR &&
+         (settings.input_reference == 1u || settings.input_reference == 2u));
     let manual_oetf = settings.sdr_manual_srgb_encode != 0u;
 
     if use_piecewise_srgb {
@@ -156,27 +159,9 @@ fn encode_sdr(rgb: vec3<f32>, settings: ToneMapSettings) -> vec3<f32> {
 
 fn tone_map_texel_to_sdr(hdr: vec4<f32>, settings: ToneMapSettings) -> vec4<f32> {
     let src_a = clamp(hdr.a, 0.0, 1.0);
-    let display_referred_srgb = settings.input_transfer_function == INPUT_TRANSFER_SRGB &&
-        settings.input_reference != INPUT_REFERENCE_SCENE_LINEAR;
-    var src_rgb = hdr.rgb;
-    if (settings.sdr_grade_clamp != 0u) {
-        src_rgb = clamp(src_rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-        src_rgb = src_rgb * src_a;
-    }
-    let decoded_rgb = decode_input_transfer(src_rgb, settings.input_transfer_function, settings);
-    var source_rgb = convert_input_to_linear_srgb(decoded_rgb, settings.input_color_space);
-    if (src_a <= 0.0) {
-        source_rgb = vec3<f32>(0.0);
-    } else if (settings.sdr_grade_clamp != 0u) {
-        source_rgb = source_rgb / src_a;
-    }
-    if (display_referred_srgb) {
-        let exposure_scale = exp2(settings.exposure_ev);
-        source_rgb = sanitize_hdr_rgb(source_rgb * exposure_scale);
-        if (src_a <= 0.0) {
-            source_rgb = vec3<f32>(0.0);
-        }
-    }
+    // Preview pixels have straight alpha. Apply EV exactly once in encode_sdr.
+    let decoded_rgb = decode_input_transfer(hdr.rgb, settings.input_transfer_function, settings);
+    let source_rgb = convert_input_to_linear_srgb(decoded_rgb, settings.input_color_space);
     let rgb = encode_sdr(source_rgb, settings);
     return vec4<f32>(rgb, src_a * settings.alpha);
 }

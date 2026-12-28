@@ -37,11 +37,16 @@ pub(crate) enum AppAction {
     ToggleOSD,
     RotateCW,
     RotateCCW,
-    HdrExposureUp,
-    HdrExposureDown,
+    BrightnessUp,
+    BrightnessDown,
+    BrightnessReset,
     Delete,
     PermanentDelete,
     Print,
+    Edit,
+    CopyImage,
+    Categories,
+    UndoCategory,
     ToggleGoto,
     ToggleAutoSwitch,
     RefreshFileList,
@@ -86,6 +91,19 @@ impl ImageViewerApp {
     }
 
     pub(crate) fn dispatch_action(&mut self, action: AppAction, ctx: &Context) {
+        if (self.categories.busy() || self.file_change_pending)
+            && matches!(
+                action,
+                AppAction::Delete
+                    | AppAction::PermanentDelete
+                    | AppAction::CutTo
+                    | AppAction::CopyTo
+                    | AppAction::Edit
+                    | AppAction::RefreshFileList
+            )
+        {
+            return;
+        }
         // During a refresh scan the file list is being rebuilt: block all actions
         // that dereference image_files by index to avoid out-of-bounds panics or
         // navigating into stale/incomplete list state.
@@ -98,6 +116,12 @@ impl ImageViewerApp {
                 | AppAction::Delete
                 | AppAction::PermanentDelete
                 | AppAction::Print
+                | AppAction::BrightnessUp
+                | AppAction::BrightnessDown
+                | AppAction::BrightnessReset
+                | AppAction::Edit
+                | AppAction::CopyImage
+                | AppAction::UndoCategory
                 | AppAction::ToggleGoto
                 | AppAction::ToggleAutoSwitch
                 | AppAction::CopyTo
@@ -122,6 +146,9 @@ impl ImageViewerApp {
             }
             AppAction::First => self.navigate_first(ctx),
             AppAction::Last => self.navigate_last(ctx),
+            AppAction::ZoomIn if self.continuous_pdf() => self.pdf_zoom(1.12, ctx),
+            AppAction::ZoomOut if self.continuous_pdf() => self.pdf_zoom(1. / 1.12, ctx),
+            AppAction::ZoomReset if self.continuous_pdf() => self.pdf_zoom(0., ctx),
             AppAction::ZoomIn => {
                 let max_zf = self.max_zoom_factor_for_mode(ctx);
                 self.set_zoom_factor((self.zoom_factor * 1.1).min(max_zf));
@@ -156,16 +183,15 @@ impl ImageViewerApp {
             }
             AppAction::RotateCCW => self.apply_rotation_with_tracking(false, ctx),
             AppAction::RotateCW => self.apply_rotation_with_tracking(true, ctx),
-            AppAction::HdrExposureUp => {
-                const STEP_EV: f32 = 0.5;
-                self.adjust_hdr_exposure_by_ev(STEP_EV, ctx);
-            }
-            AppAction::HdrExposureDown => {
-                const STEP_EV: f32 = 0.5;
-                self.adjust_hdr_exposure_by_ev(-STEP_EV, ctx);
-            }
+            AppAction::BrightnessUp => self.adjust_view_brightness(ctx, 1),
+            AppAction::BrightnessDown => self.adjust_view_brightness(ctx, -1),
+            AppAction::BrightnessReset => self.adjust_view_brightness(ctx, 0),
             AppAction::Delete => self.request_delete_current_image(false),
             AppAction::PermanentDelete => self.delete_current_image(true),
+            AppAction::CopyImage => self.copy_current_image(ctx),
+            AppAction::Categories => self.toggle_categories(ctx),
+            AppAction::UndoCategory => self.undo_categories(1, ctx),
+            AppAction::Edit => self.open_image_editor(ctx),
             AppAction::Print => self.print_image(ctx, crate::print::PrintMode::FullImage),
             AppAction::ToggleGoto => {
                 if !self.image_files.is_empty() {
@@ -204,24 +230,13 @@ impl ImageViewerApp {
                     self.queue_save();
                 }
             }
-            AppAction::CopyTo => {
+            AppAction::CopyTo | AppAction::CutTo => {
                 if !self.image_files.is_empty() {
                     self.active_modal = Some(ActiveModal::FileCopyCut(
                         crate::ui::dialogs::file_copy_cut::State::new(
+                            matches!(action, AppAction::CutTo),
+                            self.settings.last_copy_cut_dir.clone(),
                             false,
-                            self.settings.last_copy_cut_dir.clone(),
-                            self.copy_cut_overwrite_if_exists,
-                        ),
-                    ));
-                }
-            }
-            AppAction::CutTo => {
-                if !self.image_files.is_empty() {
-                    self.active_modal = Some(ActiveModal::FileCopyCut(
-                        crate::ui::dialogs::file_copy_cut::State::new(
-                            true,
-                            self.settings.last_copy_cut_dir.clone(),
-                            self.copy_cut_overwrite_if_exists,
                         ),
                     ));
                 }
@@ -248,6 +263,9 @@ impl ImageViewerApp {
 
     pub(crate) fn check_auto_switch(&mut self, ctx: &egui::Context) {
         if self.refresh_scan_in_progress
+            || self.image_editor_open()
+            || self.categories.visible
+            || self.categories.busy()
             || !self.settings.auto_switch
             || self.slideshow_paused
             || self.image_files.is_empty()

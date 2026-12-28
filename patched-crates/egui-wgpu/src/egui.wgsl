@@ -3,6 +3,7 @@
 struct VertexOutput {
     @location(0) tex_coord: vec2<f32>,
     @location(1) color: vec4<f32>, // gamma 0-1
+    @location(2) @interpolate(flat) brightness: f32,
     @builtin(position) position: vec4<f32>,
 };
 
@@ -111,10 +112,13 @@ fn vs_main(
     @location(0) a_pos: vec2<f32>,
     @location(1) a_tex_coord: vec2<f32>,
     @location(2) a_color: u32,
+    @builtin(instance_index) instance: u32,
 ) -> VertexOutput {
     var out: VertexOutput;
     out.tex_coord = a_tex_coord;
     out.color = unpack_color(a_color);
+    // See image_brightness_id in renderer.rs. Normal egui draws use instance zero.
+    out.brightness = select((f32(instance) - 101.0) * 0.01, 0.0, instance == 0u);
     out.position = position_from_screen(a_pos);
     return out;
 }
@@ -159,7 +163,7 @@ fn wrap_texel_coord(coord: vec2<i32>, texture_size: vec2<i32>) -> vec2<i32> {
 }
 
 
-fn sample_texture(in: VertexOutput) -> vec4<f32> {
+fn sample_unadjusted(in: VertexOutput) -> vec4<f32> {
     if r_locals.predictable_texture_filtering == 0 {
         // Hardware filtering: fast, but varies across GPUs and drivers.
         return textureSample(r_tex_color, r_tex_sampler, in.tex_coord);
@@ -194,6 +198,17 @@ fn sample_texture(in: VertexOutput) -> vec4<f32> {
         let bottom = mix(bl, br, pixel_fract.x);
         return mix(top, bottom, pixel_fract.y);
     }
+}
+
+// Adjust premultiplied sRGB before tint, transition alpha and output conversion.
+// The offset scales with alpha so transparent edges stay transparent.
+fn sample_texture(in: VertexOutput) -> vec4<f32> {
+    let texel = sample_unadjusted(in);
+    if in.brightness == 0.0 {
+        return texel;
+    }
+    let rgb = texel.rgb + vec3<f32>(in.brightness * texel.a);
+    return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(texel.a)), texel.a);
 }
 
 @fragment

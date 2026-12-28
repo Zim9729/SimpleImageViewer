@@ -378,6 +378,19 @@ pub(crate) fn load_via_content_detection(
         );
     }
 
+    if let Some(ext) = super::legacy::signature(&mmap) {
+        return super::legacy::decode(ext, &mmap, &crate::loader::DecodeCancelFlag::new(), false);
+    }
+    if super::jpeg2000::matches(header) {
+        let (image, _) =
+            super::jpeg2000::decode(&mmap, None, &crate::loader::DecodeCancelFlag::new())?;
+        return Ok(super::assemble::make_image_data(image));
+    }
+    if super::svg::looks_like_xml(header) {
+        let (image, _) = super::svg::decode(&mmap, None)?;
+        return Ok(super::assemble::make_image_data(image));
+    }
+
     if crate::hdr::jpegxl::is_jxl_header(header) {
         return load_jxl_with_target_capacity_from_mmap(
             path,

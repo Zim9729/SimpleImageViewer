@@ -569,6 +569,9 @@ pub(crate) fn load_via_libtiff_from_mmap(
             ) != 0
             {
                 crate::loader::check_decode_cancel_str(cancel)?;
+                if spp == 4 || spp == 2 {
+                    crate::loader::unpremultiply_rgba8(&mut pixels);
+                }
                 success = true;
             } else {
                 pixels.clear();

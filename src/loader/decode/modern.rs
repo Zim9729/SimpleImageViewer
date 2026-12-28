@@ -31,15 +31,7 @@ pub(crate) fn is_avif_path(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("avif") || ext.eq_ignore_ascii_case("avifs"))
 }
 
-pub(crate) fn is_heif_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ext.eq_ignore_ascii_case("heic")
-                || ext.eq_ignore_ascii_case("heif")
-                || ext.eq_ignore_ascii_case("hif")
-        })
-}
+pub(crate) use crate::formats::is_heif_path;
 
 #[allow(dead_code)]
 pub(crate) fn is_jxl_path(path: &Path) -> bool {

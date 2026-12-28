@@ -19,11 +19,7 @@ use std::path::Path;
 
 /// Extension-only hint for HEIF container orientation sidecars (`Exif` may not be reachable via
 /// [`exif::Reader::read_from_container`] on every writer layout).
-fn is_heif_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "heic" | "heif" | "hif"))
-}
+use crate::formats::is_heif_path;
 
 fn is_avif_extension(path: &Path) -> bool {
     path.extension()
@@ -63,7 +59,7 @@ fn read_exif_orientation<R: BufRead + Seek>(reader: &mut R) -> u16 {
 /// container transform, JXL codestream orientation) use the extension hint.
 pub fn get_exif_orientation_from_bytes(data: &[u8], path: Option<&Path>) -> u16 {
     #[cfg(feature = "heif-native")]
-    if path.is_some_and(is_heif_extension) {
+    if path.is_some_and(is_heif_path) {
         return get_heif_display_orientation_from_bytes(data);
     }
 

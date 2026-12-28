@@ -262,8 +262,7 @@ impl std::fmt::Display for FileOpError {
 pub enum FileOpResult {
     Delete {
         path: PathBuf,
-        original_index: usize,
-        original_size: u64,
+        generation: u64,
         result: Result<(), String>,
     },
     Exif(PathBuf, Option<Vec<(String, String)>>),
@@ -273,16 +272,10 @@ pub enum FileOpResult {
         monitors: Vec<crate::ui::dialogs::wallpaper::MonitorOption>,
         supports_per_monitor: bool,
     },
-    CopyTo {
+    Transfer {
         src_path: PathBuf,
-        target_dir: PathBuf,
-        result: Result<(), FileOpError>,
-    },
-    CutTo {
-        src_path: PathBuf,
-        target_dir: PathBuf,
-        original_index: usize,
-        original_size: u64,
+        generation: u64,
+        moving: bool,
         result: Result<(), FileOpError>,
     },
 }
@@ -774,6 +767,10 @@ pub struct ImageViewerApp {
     pub(crate) context_menu_label_cache: Option<ContextMenuLabelCache>,
     /// Current view rotation in steps of 90 degrees clockwise (0-3).
     pub(crate) current_rotation: i32,
+    pub(crate) view_brightness: super::brightness::ViewBrightness,
+    pub(super) categories: super::categories::Panel,
+    pub(super) image_copy: super::copy_image::ImageCopy,
+    pub(super) document_preview: super::preview::State,
 
     // Adaptive tile upload quota based on hardware and current frame performance
     pub(crate) tile_upload_quota: usize,
@@ -834,8 +831,8 @@ pub struct ImageViewerApp {
     pub(crate) hidden_to_tray: bool,
     pub(crate) pending_hide_to_tray: bool,
     pub(crate) tray_cmd_rx: crossbeam_channel::Receiver<crate::app::tray_handlers::TrayCommand>,
-    /// Session-only preference for the copy/cut dialog overwrite checkbox.
-    pub(crate) copy_cut_overwrite_if_exists: bool,
+    /// Serialize file mutations until the corresponding result has been applied.
+    pub(crate) file_change_pending: bool,
     pub(crate) explicit_quit: bool,
 }
 

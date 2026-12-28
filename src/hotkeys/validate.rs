@@ -398,6 +398,49 @@ mod tests {
     }
 
     #[test]
+    fn default_wheel_zooms_and_ad_navigate() {
+        use crate::hotkeys::model::KeyChord;
+        use eframe::egui::{Key, Modifiers};
+        let out = validate_hotkey_config(&default_hotkey_config_file());
+        assert!(out.conflicts.is_empty());
+        let action = |chord| {
+            out.runtime_bindings
+                .iter()
+                .find(|b| b.chord == chord)
+                .map(|b| b.action_id)
+        };
+        for (delta, zoom, nav, keys) in [
+            (
+                1.0,
+                HotkeyActionId::ZoomIn,
+                HotkeyActionId::PrevImage,
+                [Key::A, Key::ArrowLeft, Key::ArrowUp, Key::PageUp],
+            ),
+            (
+                -1.0,
+                HotkeyActionId::ZoomOut,
+                HotkeyActionId::NextImage,
+                [Key::D, Key::ArrowRight, Key::ArrowDown, Key::PageDown],
+            ),
+        ] {
+            assert_eq!(
+                action(KeyChord::from_wheel_input(delta, Modifiers::NONE).unwrap()),
+                Some(zoom)
+            );
+            assert_eq!(
+                action(KeyChord::from_wheel_input(delta, Modifiers::CTRL).unwrap()),
+                None
+            );
+            for key in keys {
+                assert_eq!(
+                    action(KeyChord::from_input_event(key, Modifiers::NONE)),
+                    Some(nav)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn default_rotate_bindings_include_alt_wheel() {
         let out = validate_hotkey_config(&default_hotkey_config_file());
         let rotate_cw = out

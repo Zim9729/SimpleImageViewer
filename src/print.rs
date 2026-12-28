@@ -30,6 +30,7 @@ pub enum PrintMode {
 }
 
 pub struct PrintJob {
+    pub(crate) preview: Option<(crate::loader::DecodedImage, i32, i32)>,
     pub mode: PrintMode,
     pub original_path: PathBuf,
     /// [x, y, w, h] in original image pixel coordinates (before tile downscaling)
@@ -91,6 +92,54 @@ fn downsample_preview(
     (out_w, out_h, out)
 }
 
+fn preview_rgb(
+    frame: &crate::loader::DecodedImage,
+    rotation: i32,
+    brightness: i32,
+    crop: Option<[u32; 4]>,
+) -> Result<RgbImage, String> {
+    let mut rgba = RgbaImage::from_raw(frame.width, frame.height, frame.rgba().to_vec())
+        .ok_or_else(|| rust_i18n::t!("print.err_buffer").to_string())?;
+    crate::image_edit::Adjustments {
+        brightness,
+        ..Default::default()
+    }
+    .apply(&mut rgba);
+    let mut rotated = match rotation.rem_euclid(4) {
+        1 => image::imageops::rotate90(&rgba),
+        2 => image::imageops::rotate180(&rgba),
+        3 => image::imageops::rotate270(&rgba),
+        _ => rgba,
+    };
+    if let Some([x, y, w, h]) = crop {
+        let x = x.min(rotated.width() - 1);
+        let y = y.min(rotated.height() - 1);
+        rotated = image::imageops::crop_imm(
+            &rotated,
+            x,
+            y,
+            w.max(1).min(rotated.width() - x),
+            h.max(1).min(rotated.height() - y),
+        )
+        .to_image();
+    }
+    Ok(flatten_alpha_to_white(&rotated))
+}
+#[test]
+fn print_uses_loaded_page_and_rotated_crop() {
+    let img = crate::loader::DecodedImage::new(2, 1, vec![1, 2, 3, 255, 9, 8, 7, 255]);
+    assert_eq!(
+        preview_rgb(&img, 1, 0, Some([0, 1, 1, 1]))
+            .unwrap()
+            .into_raw(),
+        vec![9, 8, 7]
+    );
+    assert_eq!(
+        preview_rgb(&img, 0, 0, None).unwrap().into_raw(),
+        vec![1, 2, 3, 9, 8, 7]
+    );
+}
+
 fn process_print_job(job: PrintJob) -> Result<(), String> {
     let is_windows = cfg!(target_os = "windows");
 
@@ -110,7 +159,9 @@ fn process_print_job(job: PrintJob) -> Result<(), String> {
     }
 
     // 2. Generate the print-ready RGB image.
-    let print_rgb: RgbImage = if job.is_tiled {
+    let print_rgb: RgbImage = if let Some((frame, rotation, brightness)) = &job.preview {
+        preview_rgb(frame, *rotation, *brightness, job.crop_rect_pixels)?
+    } else if job.is_tiled {
         // Tiled mode: downsample the full pixel buffer on THIS (background) thread.
         let pixel_buf = job
             .tile_pixel_buffer
@@ -222,10 +273,8 @@ fn process_print_job(job: PrintJob) -> Result<(), String> {
     Ok(())
 }
 
-/// Save an RgbImage as JPEG with explicit quality (0–100).
 /// Encode an RgbImage as JPEG with explicit quality (0–100) into a generic writer.
-#[allow(dead_code)]
-fn encode_jpeg_to_memory<W: std::io::Write + std::io::Seek>(
+pub(crate) fn encode_jpeg_to_memory<W: std::io::Write + std::io::Seek>(
     img: &RgbImage,
     writer: W,
     quality: u8,

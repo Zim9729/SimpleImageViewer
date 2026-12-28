@@ -17,6 +17,9 @@
 // ── Submodules ──────────────────────────────────────────────────────────────
 pub(crate) mod background_threads;
 mod background_yaml_saver;
+mod brightness;
+mod categories;
+mod copy_image;
 mod directory_tree;
 mod directory_tree_strip_cache;
 pub(crate) mod folder_picker;
@@ -30,11 +33,13 @@ mod index_cache_permute;
 pub(crate) mod input;
 pub(crate) mod lifecycle;
 pub(crate) mod media;
+mod preview;
 pub(crate) mod rendering;
 pub(crate) mod rfd_parent;
 pub(crate) mod view_status;
 
 mod app_methods;
+mod editor;
 mod eframe_app;
 mod hotkeys_ui;
 mod logic_update;
@@ -51,7 +56,7 @@ pub use lifecycle::ImageViewerInit;
 pub use types::{FileOpResult, HardwareTier, ImageViewerApp};
 
 pub(crate) use types::{
-    AnimationPlayback, CurrentHdrImage, CurrentHdrTiledImage, LightweightFileOpJob,
+    AnimationPlayback, CurrentHdrImage, CurrentHdrTiledImage, FileOpError, LightweightFileOpJob,
     PendingAnimUpload, RootRedrawWake, SettingsTab,
 };
 

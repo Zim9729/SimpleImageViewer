@@ -241,6 +241,9 @@ impl ImageViewerApp {
         self.process_music_scan_results();
         self.check_auto_switch(ctx);
         self.process_file_op_results();
+        if self.file_change_pending {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         self.run_directory_tree_logic_updates(ctx);
         let had_tree_select = self.pending_directory_tree_select_index.is_some();
         self.process_pending_directory_tree_select(ctx);
@@ -284,11 +287,13 @@ impl ImageViewerApp {
         // Keep repainting while loading, auto-switching, playing music, or folder picker open
         let is_music_playing = self.settings.play_music && self.cached_music_count.unwrap_or(0) > 0;
         let awaiting_raw_hdr_present = self.raw_async_work_needs_repaint_wake();
-        let animation_active = self.animation_needs_repaint_wake();
-        let animation_upload_pending = self.animation_upload_pending_for_current();
+        // Editing pins a single frame. Only input and image jobs need to wake the preview.
+        let browsing = !self.image_editor_open();
+        let animation_active = browsing && self.animation_needs_repaint_wake();
+        let animation_upload_pending = browsing && self.animation_upload_pending_for_current();
         let loader_has_pending = self.loader.has_pending_outputs();
         let current_still_loading = self.loader.is_loading(self.current_index);
-        if self.settings.auto_switch
+        if (browsing && self.settings.auto_switch && !self.categories.visible)
             || self.scanning
             || loader_has_pending
             || current_still_loading
@@ -335,12 +340,12 @@ impl ImageViewerApp {
         );
         self.ensure_root_redraw_wake(frame, ctx);
         if self.raw_async_work_needs_repaint_wake()
-            || self.animation_upload_pending_for_current()
+            || (!self.image_editor_open() && self.animation_upload_pending_for_current())
             || self.needs_process_loaded_images()
         {
             ctx.request_repaint();
             self.wake_root_for_logic();
-        } else if self.animation_needs_repaint_wake() {
+        } else if !self.image_editor_open() && self.animation_needs_repaint_wake() {
             ctx.request_repaint_after(
                 self.next_animation_repaint_after()
                     .unwrap_or(Duration::from_millis(DEFAULT_ANIMATION_DELAY_MS as u64)),

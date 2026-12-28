@@ -430,11 +430,6 @@ impl crate::loader::TiledImageSource for WicTiledSource {
     }
 
     fn extract_tile(&self, x: u32, y: u32, w: u32, h: u32) -> std::sync::Arc<Vec<u8>> {
-        thread_local! {
-            static WIC_TILE_CONVERTER: std::cell::RefCell<Option<IWICFormatConverter>> =
-                const { std::cell::RefCell::new(None) };
-        }
-
         let Some(mut pixels) = alloc_rgba8_zeros(w, h) else {
             log::warn!("[WIC] tile buffer size overflow for {w}x{h}");
             return std::sync::Arc::new(Vec::new());
@@ -453,43 +448,28 @@ impl crate::loader::TiledImageSource for WicTiledSource {
             }
         };
 
+        // A converter is bound to its source once initialized. Do not
+        // reinitialize one from a previous tile or retain it past CoUninitialize.
         unsafe {
-            let init_ok = WIC_TILE_CONVERTER.with(|slot| {
-                let mut slot = slot.borrow_mut();
-                if slot.is_none() {
-                    *slot = self.factory.CreateFormatConverter().ok();
-                }
-                if let Some(converter) = slot.as_ref() {
-                    converter
-                        .Initialize(
-                            &self.source,
-                            &GUID_WICPixelFormat32bppRGBA,
-                            WICBitmapDitherTypeNone,
-                            None,
-                            0.0,
-                            WICBitmapPaletteTypeCustom,
-                        )
-                        .is_ok()
-                } else {
-                    false
-                }
+            let converted = self.factory.CreateFormatConverter().and_then(|converter| {
+                converter.Initialize(
+                    &self.source,
+                    &GUID_WICPixelFormat32bppRGBA,
+                    WICBitmapDitherTypeNone,
+                    None,
+                    0.0,
+                    WICBitmapPaletteTypeCustom,
+                )?;
+                let rect = WICRect {
+                    X: x as i32,
+                    Y: y as i32,
+                    Width: w as i32,
+                    Height: h as i32,
+                };
+                converter.CopyPixels(&rect, stride, &mut pixels)
             });
-            if init_ok {
-                WIC_TILE_CONVERTER.with(|slot| {
-                    if let Some(converter) = slot.borrow().as_ref() {
-                        let rect = WICRect {
-                            X: x as i32,
-                            Y: y as i32,
-                            Width: w as i32,
-                            Height: h as i32,
-                        };
-                        if let Err(err) = converter.CopyPixels(&rect, stride, &mut pixels) {
-                            log::warn!(
-                                "[WIC] CopyPixels failed for tile ({x},{y}) {w}x{h}: {err:?}"
-                            );
-                        }
-                    }
-                });
+            if let Err(err) = converted {
+                log::warn!("[WIC] Conversion failed for tile ({x},{y}) {w}x{h}: {err:?}");
             }
         }
 

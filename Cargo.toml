@@ -23,8 +23,22 @@ eframe = { version = "0.38.1", default-features = false, features = [
 rust-i18n = "4"
 # AVIF decode/encode: use libavif (`avif-native`), not `image`'s `avif` (ravif — bloated, encode-only there).
 image = { version = "0.25", default-features = false, features = [
-    "png", "gif", "bmp", "tga", "webp", "ico", "pnm", "hdr", "qoi",
+    "png", "jpeg", "gif", "bmp", "tga", "webp", "ico", "pnm", "hdr", "qoi",
+    "dds", "ff", "tiff",
 ] }
+resvg = { version = "0.47", default-features = false, features = ["text", "system-fonts", "raster-images"] }
+flate2 = "1"
+crc32fast = "1.5"
+stepmesh = "0.2.0"
+sofd = { version = "0.7.1", default-features = false, features = ["render"] }
+fax = "0.2.7"
+oxideav-pict = { version = "0.0.7", default-features = false }
+hayro-jpeg2000 = "0.6"
+image-extras = { version = "0.1.1", default-features = false, features = [
+    "dds", "icns", "pcx", "sgi", "wbmp", "xbm", "xpm",
+] }
+# Set the TIFF ExtraSamples tag explicitly when exporting straight RGBA.
+tiff = "0.11.3"
 parking_lot = "0.13"
 arc-swap = "1"
 rodio = { version = "0.23", default-features = false, features = ["playback", "mp3", "flac", "wav", "vorbis", "symphonia-mp3", "symphonia-flac", "symphonia-wav", "symphonia-vorbis", "symphonia-aac"] }
@@ -33,15 +47,17 @@ lofty = "0.25"
 encoding_rs = "0.8"
 rfd = "0.17"
 walkdir = "2"
+same-file = "1.0.6"
+siphasher = "1.0.3"
 jwalk = "0.9"
-# tiff = "0.11" // Removed in favor of libtiff via libloading on Linux and WIC/ImageIO elsewhere
 crossbeam-channel = "0.5"
 rayon = "1.12"
 log = "0.4"
 flexi_logger = { version = "0.31", features = ["async"] }
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
-font-kit = "0.14"
+serde_json = "1"
+font-kit = "0.13.2"
 ttf-parser = "0.25"
 kamadak-exif = "0.6.1"
 clipboard-rs = "0.3"
@@ -120,14 +136,23 @@ hdr-modern-formats = ["avif-native", "heif-native", "jpegxl"]
 [lints.clippy]
 
 [target.'cfg(windows)'.dependencies]
+dwgpdf = { version = "1.0.5", default-features = false }
+acadrust = "0.5.5"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+clipboard-win = "5.4"
 winapi = { version = "0.3", features = ["winuser", "shellapi", "wingdi", "libloaderapi", "fileapi", "winbase"] }
 winreg = "0.56"
 windows = { version = "0.62", features = [
+    "Data_Pdf",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+    "Win32_System_JobObjects",
     "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
     "Win32_Graphics_Imaging",
     "Win32_Security",
     "Win32_System_Com",
@@ -152,7 +177,6 @@ libc = "0.2"
 core-graphics = "0.25"
 core-foundation = "0.10"
 foreign-types = "0.5"
-tiff = "0.11"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = "0.31"
@@ -176,6 +200,7 @@ cc = "1.2.60"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico"] }
 
 [patch.crates-io]
+dwgpdf = { path = "patched-crates/dwgpdf" }
 eframe = { path = "patched-crates/eframe" }
 egui-wgpu = { path = "patched-crates/egui-wgpu" }
 wgpu-hal = { path = "patched-crates/wgpu-hal" }
@@ -212,5 +237,5 @@ inherits = "release"
 opt-level = 0
 
 [dev-dependencies]
+toml = "0.8"
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
-serde_json = "1"

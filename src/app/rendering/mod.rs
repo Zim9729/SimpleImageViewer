@@ -140,15 +140,17 @@ impl ImageViewerApp {
                 // an existing menu, making it impossible to re-open the menu
                 // with a single right-click.  Instead we detect raw right-clicks
                 // via `ctx.input()` and render the menu through `egui::Area`.
-                if !any_modal_open && pointer_hotkey_action.is_none() {
+                let pointer_over_menu = if !any_modal_open && pointer_hotkey_action.is_none() {
                     let open_zone = canvas_resp.hovered().then_some(canvas_resp.rect);
                     self.try_open_image_context_menu(
                         ui.ctx(),
                         open_zone,
                         !self.image_files.is_empty(),
                     );
-                    self.paint_image_context_menu_if_open(ui.ctx());
-                }
+                    self.paint_image_context_menu_if_open(ui.ctx())
+                } else {
+                    false
+                };
 
                 if pointer_hotkey_action.is_none()
                     && self.show_settings
@@ -209,7 +211,16 @@ impl ImageViewerApp {
                         sdr_fallback_is_placeholder,
                     ) {
                         // Standard / animated path -> standard.rs
-                        self.draw_standard_image(ui, screen_rect, &canvas_resp, texture);
+                        if self.continuous_pdf() {
+                            self.draw_pdf_reader(
+                                ui,
+                                screen_rect,
+                                &canvas_resp,
+                                !any_modal_open && !pointer_over_menu && !self.show_settings,
+                            );
+                        } else {
+                            self.draw_standard_image(ui, screen_rect, &canvas_resp, texture);
+                        }
                     }
                 }
 
@@ -218,7 +229,9 @@ impl ImageViewerApp {
                     .map(|res| Vec2::new(res.0 as f32, res.1 as f32));
 
                 // ── Pixel Inspector hover tooltip & canvas feedback ──────────
-                if let Some(img_size) = current_img_size {
+                if let Some(img_size) = current_img_size
+                    && !(self.continuous_pdf() && self.preview_pending())
+                {
                     let display_rect = self.compute_plane_layout(img_size, screen_rect).dest;
                     self.draw_pixel_inspector_canvas_feedback(ui, display_rect);
                     self.draw_pixel_hover_tooltip(ui, screen_rect, display_rect);
@@ -237,8 +250,10 @@ impl ImageViewerApp {
                         img_size
                     };
 
-                    let effective_scale =
-                        self.calculate_effective_scale(rotated_img_size, screen_rect);
+                    let effective_scale = self.pdf_page_rect(screen_rect).map_or_else(
+                        || self.calculate_effective_scale(rotated_img_size, screen_rect),
+                        |r| r.width() / rotated_img_size.x.max(1.),
+                    );
                     let zoom_pct =
                         (effective_scale * self.cached_pixels_per_point * 100.0).round() as u32;
 
@@ -305,11 +320,16 @@ impl ImageViewerApp {
                         );
                     }
                 }
+                if !any_modal_open && !self.show_settings {
+                    self.view_brightness.draw_hint(ui, screen_rect);
+                }
                 self.draw_hotkeys_issue_overlay(ui, screen_rect);
 
                 // Wheel navigation/zoom: run after the canvas is allocated so egui hover
                 // heuristics in `logic()` cannot swallow scroll (see `handle_main_window_wheel_input`).
-                self.handle_main_window_wheel_input(ui.ctx(), screen_rect);
+                if !pointer_over_menu && (!self.continuous_pdf() || ui.input(|i| i.modifiers.alt)) {
+                    self.handle_main_window_wheel_input(ui.ctx(), screen_rect);
+                }
             });
     }
 

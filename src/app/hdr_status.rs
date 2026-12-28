@@ -177,6 +177,10 @@ impl ImageViewerApp {
             .or_else(|| self.effective_hdr_monitor_selection());
         let prefer_embedded_iso_gain_map_sdr_master = self
             .prefer_embedded_iso_gain_map_sdr_master_for_selection(effective_selection.as_ref());
+        // An SDR bootstrap frame may have been replaced by the full HDR source.
+        if has_hdr_content {
+            self.view_brightness.clear();
+        }
         self.cached_frame_hdr_render_path = hdr_render_path_for_render_plan(
             &plan,
             shape,

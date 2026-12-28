@@ -1262,20 +1262,37 @@ fn gpu_preview_tone_map_matches_cpu_for_linear_srgb() {
     }
     let buffer = hdr_image(width, height, HdrPixelFormat::Rgba32Float, rgba);
     let tone = HdrToneMapSettings::default();
-    let cpu = crate::hdr::decode::hdr_to_sdr_rgba8_with_tone_settings(&buffer, 0.0, &tone)
-        .expect("cpu preview tone-map");
-    let gpu = with_preview_tone_map_gpu(Some(device), Some(queue), 1, || {
-        hdr_to_sdr_rgba8_for_preview(&buffer, 0.0)
-    })
-    .expect("gpu preview tone-map");
+    for (tf, reference, ev) in [
+        (HdrTransferFunction::Linear, buffer.metadata.reference, 0.0),
+        (
+            HdrTransferFunction::Linear,
+            HdrReference::DisplayReferred,
+            -1.0,
+        ),
+        (
+            HdrTransferFunction::Srgb,
+            HdrReference::DisplayReferred,
+            1.0,
+        ),
+    ] {
+        let mut buffer = buffer.clone();
+        buffer.metadata.transfer_function = tf;
+        buffer.metadata.reference = reference;
+        let cpu = crate::hdr::decode::hdr_to_sdr_rgba8_with_tone_settings(&buffer, ev, &tone)
+            .expect("cpu preview tone-map");
+        let gpu = with_preview_tone_map_gpu(Some(device.clone()), Some(queue.clone()), 1, || {
+            hdr_to_sdr_rgba8_for_preview(&buffer, ev)
+        })
+        .expect("gpu preview tone-map");
 
-    assert_eq!(cpu.len(), gpu.len());
-    for (idx, (c, g)) in cpu.iter().zip(gpu.iter()).enumerate() {
-        let delta = i32::from(*c) - i32::from(*g);
-        assert!(
-            delta.abs() <= 1,
-            "preview tone-map mismatch at byte {idx}: cpu={c} gpu={g}"
-        );
+        assert_eq!(cpu.len(), gpu.len());
+        for (idx, (c, g)) in cpu.iter().zip(gpu.iter()).enumerate() {
+            let delta = i32::from(*c) - i32::from(*g);
+            assert!(
+                delta.abs() <= 1,
+                "preview tone-map mismatch for {tf:?} EV {ev} at byte {idx}: cpu={c} gpu={g}"
+            );
+        }
     }
 }
 
@@ -1285,28 +1302,26 @@ fn test_has_active_work_detects_completed_and_request_queues() {
     assert!(!pending.has_active_work());
 
     let image = hdr_image(1, 1, HdrPixelFormat::Rgba32Float, vec![0.0; 4]);
+    let request = HdrPendingIsoImageComposeRequest {
+        key: HdrImageKey::from_image(&image),
+        target_capacity_bits: 16,
+        target_format: wgpu::TextureFormat::Rgba16Float,
+        image: Arc::new(image),
+        target_hdr_capacity: 1.0,
+    };
+    assert!(pending.try_queue_iso_image_compose(request));
+    assert!(pending.has_active_work());
+    let submitted = pending.iso_image_compose_requests.lock().pop().unwrap();
     pending
         .completed_compose_failures
         .lock()
         .push(HdrCompletedComposeFailure::IsoImage {
-            key: HdrImageKey::from_image(&image),
-            target_capacity_bits: 16,
-            target_format: wgpu::TextureFormat::Rgba16Float,
+            key: submitted.key,
+            target_capacity_bits: submitted.target_capacity_bits,
+            target_format: submitted.target_format,
         });
     assert!(pending.has_active_work());
-
-    *pending.completed_compose_failures.lock() = Vec::new();
+    let failures = std::mem::take(&mut *pending.completed_compose_failures.lock());
+    pending.note_work_finished(failures.len());
     assert!(!pending.has_active_work());
-
-    pending
-        .iso_image_compose_requests
-        .lock()
-        .push(HdrPendingIsoImageComposeRequest {
-            key: HdrImageKey::from_image(&image),
-            target_capacity_bits: 16,
-            target_format: wgpu::TextureFormat::Rgba16Float,
-            image: Arc::new(image),
-            target_hdr_capacity: 1.0,
-        });
-    assert!(pending.has_active_work());
 }

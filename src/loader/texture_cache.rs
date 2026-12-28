@@ -32,6 +32,8 @@ fn permute_usize_hashmap<T>(map: &mut HashMap<usize, T>, old_to_new: &[usize]) {
 
 struct CachedTexture {
     handle: egui::TextureHandle,
+    /// Keep the rendered page with its texture across eviction, reordering and navigation.
+    preview: Option<super::DecodedImage>,
     /// Original image dimensions (may differ from texture size for tiled previews).
     original_res: (u32, u32),
     /// True when the index uses the tiled pyramid pipeline (PSB/EXR/large raster).
@@ -101,6 +103,7 @@ impl TextureCache {
             index,
             CachedTexture {
                 handle,
+                preview: None,
                 original_res: (params.orig_w, params.orig_h),
                 needs_tile_manager: params.needs_tile_manager,
                 buffer_tag: params.buffer_tag,
@@ -118,6 +121,29 @@ impl TextureCache {
 
     pub fn indices(&self) -> impl Iterator<Item = usize> + '_ {
         self.entries.keys().copied()
+    }
+
+    pub(crate) fn replace_page(
+        &mut self,
+        index: usize,
+        texture: egui::TextureHandle,
+        image: &super::DecodedImage,
+    ) {
+        if let Some(entry) = self.entries.get_mut(&index) {
+            entry.handle = texture;
+            entry.original_res = (image.width, image.height);
+            entry.preview = Some(image.clone());
+        }
+    }
+
+    pub(crate) fn set_preview(&mut self, index: usize, image: &super::DecodedImage) {
+        if let Some(entry) = self.entries.get_mut(&index) {
+            entry.preview = Some(image.clone());
+        }
+    }
+
+    pub(crate) fn preview(&self, index: usize) -> Option<&super::DecodedImage> {
+        self.entries.get(&index)?.preview.as_ref()
     }
 
     pub fn get_original_res(&self, index: usize) -> Option<(u32, u32)> {

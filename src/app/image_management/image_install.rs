@@ -180,6 +180,9 @@ impl ImageViewerApp {
                 total_count: self.image_files.len(),
             },
         );
+        if decoded.preview.is_some() {
+            self.texture_cache.set_preview(idx, decoded);
+        }
         // Preload may have queued pixels for this index; GPU upload makes them redundant.
         self.deferred_sdr_uploads.remove(&idx);
     }
@@ -346,7 +349,7 @@ impl ImageViewerApp {
         }
     }
 
-    pub(super) fn install_static_sdr_image(
+    pub(crate) fn install_static_sdr_image(
         &mut self,
         idx: usize,
         decoded: &DecodedImage,
@@ -377,6 +380,13 @@ impl ImageViewerApp {
                 decoded.width,
                 decoded.height
             );
+        }
+        // File thumbnails always refer to the initial page or the default camera.
+        if decoded
+            .preview
+            .is_some_and(|p| p.view != crate::preview::View::default())
+        {
+            return;
         }
         self.cache_directory_tree_strip_thumbnail(
             crate::app::directory_tree_strip_cache::StripThumbnailCacheRequest {

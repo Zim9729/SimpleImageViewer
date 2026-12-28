@@ -32,7 +32,10 @@ impl ImageViewerApp {
         if self.active_modal.is_some() || self.show_settings {
             return;
         }
-        if self.directory_tree_nav_blocks_main_window_wheel(ctx) {
+        if self.document_preview.pointer_inside(ctx)
+            || self.categories.pointer_inside(ctx)
+            || self.directory_tree_nav_blocks_main_window_wheel(ctx)
+        {
             return;
         }
 
@@ -98,7 +101,10 @@ impl ImageViewerApp {
                 }
             }
             AppAction::ZoomIn | AppAction::ZoomOut => {
-                let scroll_zoom_speed = ctx.options(|o| o.input_options.scroll_zoom_speed);
+                let mut scroll_zoom_speed = ctx.options(|o| o.input_options.scroll_zoom_speed);
+                if self.vector_cad() {
+                    scroll_zoom_speed *= 1.8;
+                }
                 let factor =
                     (scroll_zoom_speed * wheel_match.normalized_delta_y.abs().max(1.0)).exp();
                 let factor = if wheel_match.action == AppAction::ZoomOut {

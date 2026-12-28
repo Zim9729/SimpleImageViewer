@@ -422,7 +422,6 @@ impl RawProcessor {
         (aspect - 1.0).abs() <= ASPECT_EPS
     }
 
-    #[cfg(test)]
     pub fn pixel_aspect(&self) -> f64 {
         unsafe { ffi::siv_libraw_get_pixel_aspect(self.data) }
     }
@@ -1385,7 +1384,7 @@ pub const RAW_EXTENSIONS: &[&str] = &[
     "3fr", "fff", // Hasselblad
     "iiq", "cap", "eip", // Phase One
     "dcr", "dcs", "drf", "k25", "kdc", "kqc", "kc2", // Kodak
-    "rwl", "dng", // Leica (dng is shared, listed generically below too)
+    "rwl", "dng", // Leica and other DNG writers
     "srw", // Samsung
     "x3f", // Sigma
     "mos", "mef", "mfw", // Leaf / Mamiya
@@ -1395,10 +1394,12 @@ pub const RAW_EXTENSIONS: &[&str] = &[
     "bay", "cam", // Casio
     "ari", // ARRI
     "r3d", // RED
-    "stx", "sti", // Sinar
+    "stx", "sti", "cs1", "ia", // Sinar
+    "bmq", "cine", // NuCore, Phantom (LibRaw selects a still frame)
+    "dc2", "dsc", // Kodak
     "pxn", // Logitech
     "mrw", "mdc", // Minolta
-    "dng", "rwz", "cxi", "fpix", "rdc", "qtk", // Generic / Other (rawzor, foveon, etc)
+    "rwz", "cxi", "fpix", "rdc", "qtk", // Generic / Other (rawzor, foveon, etc)
 ];
 
 pub fn is_raw_extension(ext: &str) -> bool {

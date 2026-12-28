@@ -612,11 +612,10 @@ mod tests {
     #[test]
     fn unpack_bits_rejects_excessive_packbits_noops() {
         let data = vec![0x80u8; PACKBITS_MAX_NOOPS_PER_ROW + 1];
-        let mut out = Vec::new();
+        let mut out = vec![0xFA; 7];
         let err = unpack_bits_into(&mut out, &data, 16).unwrap_err();
         assert_eq!(err, PACKBITS_TOO_MANY_NOOPS);
-        assert_eq!(out.len(), 16);
-        assert!(out.iter().all(|&b| b == 0));
+        assert!(out.is_empty(), "never return stale or partial row bytes");
     }
 
     #[test]
@@ -634,33 +633,30 @@ mod tests {
     fn unpack_bits_rejects_truncated_literal() {
         // n=3 requires 4 payload bytes; only 2 follow.
         let data = [3u8, 1, 2];
-        let mut out = Vec::new();
+        let mut out = vec![0xFA; 7];
         let err = unpack_bits_into(&mut out, &data, 4).unwrap_err();
         assert!(err.contains("PackBits"), "{err}");
-        assert_eq!(out.len(), 4);
-        assert!(out.iter().all(|&b| b == 0));
+        assert!(out.is_empty(), "never return stale or partial row bytes");
     }
 
     #[test]
     fn unpack_bits_rejects_repeat_missing_value() {
         // n=-1 (0xFF) repeats the next byte twice; value byte absent.
         let data = [0xFFu8];
-        let mut out = Vec::new();
+        let mut out = vec![0xFA; 7];
         let err = unpack_bits_into(&mut out, &data, 2).unwrap_err();
         assert!(err.contains("PackBits"), "{err}");
-        assert_eq!(out.len(), 2);
-        assert!(out.iter().all(|&b| b == 0));
+        assert!(out.is_empty(), "never return stale or partial row bytes");
     }
 
     #[test]
     fn unpack_bits_rejects_early_eof_before_expected_len() {
         // Literal of 2 bytes, but expected_len is 4.
         let data = [1u8, 10, 20];
-        let mut out = Vec::new();
+        let mut out = vec![0xFA; 7];
         let err = unpack_bits_into(&mut out, &data, 4).unwrap_err();
         assert!(err.contains("PackBits"), "{err}");
-        assert_eq!(out.len(), 4);
-        assert!(out.iter().all(|&b| b == 0));
+        assert!(out.is_empty(), "never return stale or partial row bytes");
     }
 
     #[test]

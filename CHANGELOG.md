@@ -6,9 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ### Improved
 - **Updated libraries**: Image decoding libraries are upgraded.
+- Windows reuses the renderer when paging through vector DWG, DXF, DWF and PDF-compatible Illustrator files. Moving to a new region or page can cancel a pending render.
+- DWG and DXF previews compute entity bounds once per set of sheets. They use local fallback fonts for missing glyphs and embed a checked subset of each font when permitted.
 
 ### Fixed
 - **Windows packages**: Windows builds include an updated AV1 decoder.
+- Directory thumbnails can load while a vector document stays open. Zooming into Illustrator and vector DWF pages now redraws the visible region.
+- Cropped CAD sheets retain the background and include wide and curved lightweight polylines that cross a sheet edge. Straight polyline borders are recognized as sheet frames.
 
 ## [3.1.7] - 2026-12-19
 

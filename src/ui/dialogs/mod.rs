@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 pub mod confirm;
+pub mod editor;
 pub mod exif;
 pub mod file_copy_cut;
 pub mod goto;

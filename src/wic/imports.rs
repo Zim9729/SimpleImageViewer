@@ -27,6 +27,10 @@ thread_local! {
     static WIC_FACTORY: RefCell<Option<IWICImagingFactory>> = const { RefCell::new(None) };
 }
 
+pub(super) fn release_wic_factory() {
+    WIC_FACTORY.with(|slot| drop(slot.take()));
+}
+
 pub(crate) fn get_wic_factory() -> windows::core::Result<IWICImagingFactory> {
     WIC_FACTORY.with(|f| {
         let mut factory = f.borrow_mut();

@@ -47,6 +47,7 @@ pub struct DecodedImage {
     /// Set at decode/load when this RGBA8 buffer is a cheap deferred SDR placeholder
     /// (see [`crate::loader::cheap_hdr_sdr_placeholder_rgba8`]), not display-ready pixels.
     sdr_deferred_placeholder: bool,
+    pub(crate) preview: Option<crate::preview::Info>,
 }
 
 impl std::fmt::Debug for DecodedImage {
@@ -82,6 +83,19 @@ fn assert_decoded_rgba_len(width: u32, height: u32, len: usize) {
     }
 }
 
+/// Convert premultiplied raster output (tiny-skia, libtiff RGBA, resize)
+/// back to the straight alpha stored by DecodedImage and the editor.
+pub(crate) fn unpremultiply_rgba8(data: &mut [u8]) {
+    for pixel in data.chunks_exact_mut(4) {
+        let alpha = u32::from(pixel[3]);
+        if alpha != 0 && alpha != 255 {
+            for value in &mut pixel[..3] {
+                *value = ((u32::from(*value) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+}
+
 impl DecodedImage {
     #[inline]
     pub fn rgba(&self) -> &[u8] {
@@ -95,6 +109,7 @@ impl DecodedImage {
             height,
             pixels: Arc::new(pixels),
             sdr_deferred_placeholder: false,
+            preview: None,
         }
     }
 
@@ -106,6 +121,7 @@ impl DecodedImage {
             height,
             pixels: Arc::new(pixels),
             sdr_deferred_placeholder: true,
+            preview: None,
         }
     }
 
@@ -117,6 +133,7 @@ impl DecodedImage {
             height,
             pixels,
             sdr_deferred_placeholder: false,
+            preview: None,
         }
     }
 
@@ -131,6 +148,7 @@ impl DecodedImage {
             height,
             pixels,
             sdr_deferred_placeholder: true,
+            preview: None,
         }
     }
 
@@ -145,6 +163,7 @@ impl DecodedImage {
             height,
             pixels: fallback.pixels,
             sdr_deferred_placeholder: fallback.is_deferred_placeholder,
+            preview: None,
         }
     }
 
@@ -241,6 +260,12 @@ pub trait TiledImageSource: Send + Sync {
     }
     /// Optionally provide the full pixel buffer if already in memory.
     fn full_pixels(&self) -> Option<Arc<Vec<u8>>>;
+
+    /// Obtain a complete, oriented RGBA8 frame for an explicit edit. The caller
+    /// checks the full-decode budget first. Never fall back to placeholder tiles.
+    fn read_edit_pixels(&self) -> Result<Option<Arc<Vec<u8>>>, String> {
+        Ok(self.full_pixels())
+    }
 
     /// When true, [`crate::loader::orientation::apply_exif_orientation_to_image_data`] may rotate pixels
     /// from [`Self::full_pixels`] using [`crate::metadata_utils::get_exif_orientation`].

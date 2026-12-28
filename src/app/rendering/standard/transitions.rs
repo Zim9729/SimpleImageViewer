@@ -116,7 +116,7 @@ impl ImageViewerApp {
         }
         if let Some(prev) = self.prev_texture.as_ref() {
             ui.painter().with_clip_rect(clip).image(
-                prev.id(),
+                self.view_brightness.outgoing_texture(prev.id()),
                 p_dest,
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 Color32::WHITE.linear_multiply(alpha),
@@ -165,7 +165,7 @@ impl ImageViewerApp {
         if let Some(prev) = self.prev_texture.as_ref() {
             crate::app::rendering::transitions::draw_ripple_old_image(
                 ui,
-                prev,
+                self.view_brightness.outgoing_texture(prev.id()),
                 p_dest,
                 center,
                 current_radius,
@@ -266,7 +266,7 @@ impl ImageViewerApp {
             );
         }
 
-        let mut mesh = egui::Mesh::with_texture(texture.id());
+        let mut mesh = egui::Mesh::with_texture(self.view_brightness.texture(texture.id()));
         mesh.add_rect_with_uv(
             unrotated_final_dest,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
@@ -338,7 +338,7 @@ impl ImageViewerApp {
             Pos2::new(center_x + shift, union_rect.max.y),
         );
         ui.painter().with_clip_rect(new_clip).image(
-            texture.id(),
+            self.view_brightness.texture(texture.id()),
             final_dest,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             Color32::WHITE,
@@ -420,7 +420,7 @@ impl ImageViewerApp {
 
         let segments = crate::app::rendering::transitions::RIPPLE_SEGMENTS;
         let mut mesh = egui::Mesh {
-            texture_id: texture.id(),
+            texture_id: self.view_brightness.texture(texture.id()),
             ..Default::default()
         };
 

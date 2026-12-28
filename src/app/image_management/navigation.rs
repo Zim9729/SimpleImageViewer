@@ -573,9 +573,7 @@ impl ImageViewerApp {
             .get(&self.current_index)
             .cloned()
             .map(|image| crate::app::CurrentHdrImage::new(self.current_index, image));
-        self.current_rotation = 0;
-        self.set_zoom_factor(1.0);
-        self.pan_offset = Vec2::ZERO;
+        self.reset_image_view();
         self.animation = None;
         self.pixel_data_source = None;
         self.pixel_hover_cache = None;
@@ -867,12 +865,18 @@ impl ImageViewerApp {
         if self.image_files.is_empty() {
             return;
         }
+        if self.navigate_filtered(1, ctx) {
+            return;
+        }
         let idx = (self.current_index + 1) % self.image_files.len();
         self.navigate_to(idx, ctx);
     }
 
     pub(crate) fn navigate_prev(&mut self, ctx: &egui::Context) {
         if self.image_files.is_empty() {
+            return;
+        }
+        if self.navigate_filtered(-1, ctx) {
             return;
         }
         let idx = if self.current_index == 0 {
@@ -884,10 +888,15 @@ impl ImageViewerApp {
     }
 
     pub(crate) fn navigate_first(&mut self, ctx: &egui::Context) {
-        self.navigate_to(0, ctx);
+        if !self.navigate_filtered(0, ctx) {
+            self.navigate_to(0, ctx);
+        }
     }
 
     pub(crate) fn navigate_last(&mut self, ctx: &egui::Context) {
+        if self.navigate_filtered(2, ctx) {
+            return;
+        }
         if !self.image_files.is_empty() {
             let last = self.image_files.len() - 1;
             self.navigate_to(last, ctx);
@@ -904,9 +913,7 @@ impl ImageViewerApp {
         self.clear_index_keyed_state_after_list_reorder();
 
         self.set_current_index(0);
-        self.current_rotation = 0;
-        self.set_zoom_factor(1.0);
-        self.pan_offset = Vec2::ZERO;
+        self.reset_image_view();
         self.error_message = None;
         self.is_font_error = false;
         self.random_slideshow_order_ready = true;

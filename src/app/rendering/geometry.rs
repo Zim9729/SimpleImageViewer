@@ -182,6 +182,9 @@ impl ImageViewerApp {
 
     /// Compute the display rect for an image texture within the screen.
     pub(crate) fn compute_display_rect(&self, img_size: Vec2, screen_rect: Rect) -> Rect {
+        if let Some(rect) = self.pdf_page_rect(screen_rect) {
+            return rect;
+        }
         let scale = self.calculate_effective_scale(img_size, screen_rect);
         match self.settings.scale_mode {
             ScaleMode::FitToWindow => {
@@ -209,11 +212,12 @@ impl ImageViewerApp {
 
     /// Upper bound for `zoom_factor` in the current scale mode.
     ///
+    /// CAD zoom is bounded by subpixel placement precision rather than the full-page raster.
     /// Original Size uses [`ZOOM_FACTOR_MAX`](crate::constants::ZOOM_FACTOR_MAX) directly
     /// (OSD 2000% when the constant is 20). FitToWindow raises the zoom-factor ceiling so
     /// the same physical magnification (display size / true pixel size) remains reachable.
     pub(crate) fn max_zoom_factor_for_mode(&self, ctx: &Context) -> f32 {
-        match self.settings.scale_mode {
+        let base = match self.settings.scale_mode {
             ScaleMode::FitToWindow => {
                 if let Some(res) = self.layout_image_resolution() {
                     let img_size = Vec2::new(res.0 as f32, res.1 as f32);
@@ -235,6 +239,12 @@ impl ImageViewerApp {
                 }
             }
             ScaleMode::OriginalSize => crate::constants::ZOOM_FACTOR_MAX,
+        };
+        if self.vector_cad() {
+            // Even a 3840-pixel HD sheet stays below 2^23 physical pixels.
+            base * (2048.0 / crate::constants::ZOOM_FACTOR_MAX)
+        } else {
+            base
         }
     }
 

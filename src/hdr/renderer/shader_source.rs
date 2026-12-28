@@ -225,8 +225,11 @@ fn encode_sdr(rgb: vec3<f32>, settings: ToneMapSettings) -> vec3<f32> {
     let exposure_scale = exp2(settings.exposure_ev);
     // Nielsen / IEC-style HEIF stills: transfer is sRGB PQ codes → treat like Chrome / unmanaged sRGB —
     // Reinhard + 2.2 here washed mid-tones on SDR float-plane path (osd: "线性 sRGB…SDR色彩映射").
-    let use_piecewise_srgb = settings.input_transfer_function == INPUT_TRANSFER_SRGB &&
-        settings.input_reference != INPUT_REFERENCE_SCENE_LINEAR;
+    // Explicit display-linear stills and nonlinear sRGB use the same SDR encoding as the CPU.
+    let use_piecewise_srgb = (settings.input_transfer_function == INPUT_TRANSFER_SRGB &&
+        settings.input_reference != INPUT_REFERENCE_SCENE_LINEAR) ||
+        (settings.input_transfer_function == INPUT_TRANSFER_LINEAR &&
+         (settings.input_reference == 1u || settings.input_reference == 2u));
     let manual_oetf = settings.sdr_manual_srgb_encode != 0u;
 
     if use_piecewise_srgb {

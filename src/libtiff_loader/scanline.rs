@@ -152,6 +152,7 @@ impl LibTiffScanlineSource {
                     );
                 }
             }
+            crate::loader::unpremultiply_rgba8(rgba);
             true
         });
 
@@ -408,6 +409,7 @@ impl TiledImageSource for LibTiffScanlineSource {
         });
 
         self.release_handle(handle);
+        crate::loader::unpremultiply_rgba8(&mut result);
         (pw, ph, result)
     }
 

@@ -66,15 +66,7 @@ pub(crate) fn hdr_gain_map_sdr_display_mode_affects_image(
     !hdr.rgba_f32.is_empty() && heif_family_path(path)
 }
 
-pub(crate) fn heif_family_path(path: &std::path::Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ext.eq_ignore_ascii_case("heic")
-                || ext.eq_ignore_ascii_case("heif")
-                || ext.eq_ignore_ascii_case("hif")
-        })
-}
+pub(crate) use crate::formats::is_heif_path as heif_family_path;
 
 /// Whether cached HDR state can route through the tone-mapped float / deferred compose path.
 pub(crate) fn hdr_tone_map_plane_available_in_cache(hdr: &HdrImageBuffer) -> bool {

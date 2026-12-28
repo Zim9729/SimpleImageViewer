@@ -191,7 +191,7 @@ impl ImageViewerApp {
                 p_dest.size() * tp.prev_scale,
             );
             ui.painter().with_clip_rect(screen_rect).image(
-                prev.id(),
+                self.view_brightness.outgoing_texture(prev.id()),
                 p_final_dest,
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 Color32::WHITE.linear_multiply(tp.prev_alpha),
@@ -482,13 +482,13 @@ impl ImageViewerApp {
                 );
             } else if let Some(prev) = self.prev_texture.as_ref() {
                 ui.painter().with_clip_rect(left_clip).image(
-                    prev.id(),
+                    self.view_brightness.outgoing_texture(prev.id()),
                     p_dest.translate(Vec2::new(-shift, 0.0)),
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE,
                 );
                 ui.painter().with_clip_rect(right_clip).image(
-                    prev.id(),
+                    self.view_brightness.outgoing_texture(prev.id()),
                     p_dest.translate(Vec2::new(shift, 0.0)),
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE,

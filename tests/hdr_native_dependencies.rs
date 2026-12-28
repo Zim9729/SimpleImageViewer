@@ -21,11 +21,14 @@ fn cargo_declares_native_hdr_codec_wrappers_and_features() {
             "Cargo.toml should declare feature {feature}"
         );
     }
-    assert!(
-        cargo.contains("default = [\"openexr-core\", \"hdr-modern-formats\"]")
-            || cargo.contains("default = ['openexr-core', 'hdr-modern-formats']"),
-        "default features should include openexr-core and hdr-modern-formats so plain cargo build/CI get full codec coverage"
-    );
+    let manifest: toml::Value = cargo.parse().expect("valid Cargo.toml");
+    let defaults = manifest["features"]["default"].as_array().unwrap();
+    for feature in ["openexr-core", "hdr-modern-formats"] {
+        assert!(
+            defaults.iter().any(|item| item.as_str() == Some(feature)),
+            "missing default HDR feature {feature}"
+        );
+    }
 }
 
 #[test]

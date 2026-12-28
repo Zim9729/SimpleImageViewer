@@ -296,6 +296,14 @@ impl TiledImageSource for JpegTiledSource {
     fn full_pixels(&self) -> Option<Arc<Vec<u8>>> {
         None
     }
+
+    fn read_edit_pixels(&self) -> Result<Option<Arc<Vec<u8>>>, String> {
+        // The editor owns this large allocation. Keep it out of the tile cache.
+        let (w, h) = (self.width(), self.height());
+        crate::constants::validate_static_decode_dimensions(w, h)?;
+        self.decode_display_tile(0, 0, w, h)
+            .map(|p| Some(Arc::new(p)))
+    }
 }
 
 fn oriented_dimensions(width: u32, height: u32, orientation: u16) -> (u32, u32) {

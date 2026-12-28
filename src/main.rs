@@ -36,12 +36,14 @@ mod allocator_tuning;
 mod app;
 
 mod audio;
+mod classification;
 mod constants;
 mod context_menu;
 mod directory_tree_places;
 mod formats;
 mod hdr;
 mod hotkeys;
+mod image_edit;
 mod ipc;
 mod libtiff_loader;
 mod loader;
@@ -52,6 +54,7 @@ mod metadata_utils;
 mod mmap_util;
 mod path_location;
 mod pixel_inspector;
+mod preview;
 pub mod print;
 mod psb_blend_gpu_shaders;
 mod psb_blend_nonseparable;
@@ -113,5 +116,8 @@ mod startup;
 mod windows_utils;
 
 fn main() -> eframe::Result {
+    if preview::run_if_requested() {
+        return Ok(());
+    }
     startup::run()
 }

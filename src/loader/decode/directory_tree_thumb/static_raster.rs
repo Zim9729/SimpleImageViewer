@@ -25,6 +25,37 @@ fn ensure_strip_decoder_dimensions(width: u32, height: u32) -> Result<(), String
     crate::constants::validate_static_decode_dimensions(width, height).map(|_| ())
 }
 
+fn reusable_static_extension(ext: &str) -> bool {
+    matches!(
+        ext,
+        "bmp"
+            | "dib"
+            | "rle"
+            | "tga"
+            | "targa"
+            | "ico"
+            | "icon"
+            | "cur"
+            | "icns"
+            | "pcx"
+            | "sgi"
+            | "wbmp"
+            | "wbm"
+            | "wap"
+            | "xbm"
+            | "xpm"
+            | "pnm"
+            | "ppm"
+            | "pbm"
+            | "pgm"
+            | "pam"
+            | "qoi"
+            | "dds"
+            | "ff"
+            | "farbfeld"
+    )
+}
+
 pub(super) fn static_raster_path_provides_reusable_full_decode(path: &Path) -> bool {
     let Some(ext) = path_extension_ascii_lower(path) else {
         return false;
@@ -35,12 +66,7 @@ pub(super) fn static_raster_path_provides_reusable_full_decode(path: &Path) -> b
     if ext == "webp" {
         return webp_path_provides_reusable_full_decode(path);
     }
-    if ext == "apng" {
-        return false;
-    }
-    ["bmp", "tga", "ico", "pnm", "ppm", "pbm", "pgm", "qoi"]
-        .iter()
-        .any(|candidate| ext == *candidate)
+    reusable_static_extension(&ext)
 }
 
 fn png_path_provides_reusable_full_decode(path: &Path) -> bool {
@@ -74,10 +100,7 @@ pub(super) fn try_static_raster_strip_fast_path(
     max_side: u32,
 ) -> Option<Result<DirectoryTreeThumbDecode, String>> {
     let ext = path_extension_ascii_lower(path)?;
-    if !matches!(
-        &*ext,
-        "png" | "apng" | "webp" | "gif" | "bmp" | "tga" | "ico" | "pnm" | "qoi"
-    ) {
+    if !matches!(&*ext, "png" | "apng" | "webp" | "gif") && !reusable_static_extension(&ext) {
         return None;
     }
     let data = mmap?;
@@ -198,14 +221,8 @@ fn decode_generic_strip_rgba(
     bytes: &[u8],
     format_hint: Option<&str>,
 ) -> Result<(image::RgbaImage, bool), String> {
-    use image::ImageReader;
-    use std::io::Cursor;
-
-    let mut decode_reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?;
-    decode_reader.no_limits();
-    let decoder = decode_reader.into_decoder().map_err(|e| e.to_string())?;
+    let decoder =
+        super::super::raster::static_decoder(bytes, format_hint).map_err(|e| e.to_string())?;
     let (width, height) = {
         use image::ImageDecoder;
         decoder.dimensions()
@@ -217,7 +234,7 @@ fn decode_generic_strip_rgba(
             .map_err(|e| e.to_string())?
             .into_rgba8()
     };
-    let reusable_full_allowed = matches!(format_hint, Some("bmp" | "tga" | "ico" | "pnm" | "qoi"));
+    let reusable_full_allowed = format_hint.is_some_and(reusable_static_extension);
     Ok((rgba, reusable_full_allowed))
 }
 

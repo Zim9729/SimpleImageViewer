@@ -17,6 +17,7 @@
 //! Unit tests for [`crate::loader::decode`], split by topic for navigation.
 
 mod exr;
+mod extended_formats;
 mod formats_misc;
 mod hdr_routing;
 mod jpeg_tiled;

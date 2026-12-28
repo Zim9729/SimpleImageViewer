@@ -40,11 +40,17 @@ pub enum HotkeyActionId {
     ToggleOsd,
     RotateCw,
     RotateCcw,
+    // Preserve existing configuration IDs for the shared SDR/HDR bindings.
     HdrExposureUp,
     HdrExposureDown,
+    BrightnessReset,
     DeleteToRecycleBin,
     PermanentDelete,
     PrintCurrent,
+    EditImage,
+    CopyImage,
+    Categories,
+    UndoCategory,
     ToggleGoto,
     ToggleSlideshow,
     RefreshFileList,
@@ -127,12 +133,32 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         id_str: "hdr_exposure_down",
     },
     ActionDescriptor {
+        id: HotkeyActionId::BrightnessReset,
+        id_str: "brightness_reset",
+    },
+    ActionDescriptor {
         id: HotkeyActionId::DeleteToRecycleBin,
         id_str: "delete_to_recycle_bin",
     },
     ActionDescriptor {
         id: HotkeyActionId::PermanentDelete,
         id_str: "permanent_delete",
+    },
+    ActionDescriptor {
+        id: HotkeyActionId::CopyImage,
+        id_str: "copy_image",
+    },
+    ActionDescriptor {
+        id: HotkeyActionId::Categories,
+        id_str: "categories",
+    },
+    ActionDescriptor {
+        id: HotkeyActionId::UndoCategory,
+        id_str: "undo_category",
+    },
+    ActionDescriptor {
+        id: HotkeyActionId::EditImage,
+        id_str: "edit_image",
     },
     ActionDescriptor {
         id: HotkeyActionId::PrintCurrent,
@@ -398,7 +424,7 @@ pub fn default_key_chords(action_id: HotkeyActionId) -> &'static [KeyChord] {
         HotkeyActionId::NextImage => &[
             KeyChord {
                 modifiers: 0,
-                key: HotkeyLogicalKey::WheelDown,
+                key: HotkeyLogicalKey::Egui(egui::Key::D),
             },
             KeyChord {
                 modifiers: 0,
@@ -416,7 +442,7 @@ pub fn default_key_chords(action_id: HotkeyActionId) -> &'static [KeyChord] {
         HotkeyActionId::PrevImage => &[
             KeyChord {
                 modifiers: 0,
-                key: HotkeyLogicalKey::WheelUp,
+                key: HotkeyLogicalKey::Egui(egui::Key::A),
             },
             KeyChord {
                 modifiers: 0,
@@ -441,8 +467,8 @@ pub fn default_key_chords(action_id: HotkeyActionId) -> &'static [KeyChord] {
         }],
         HotkeyActionId::ZoomIn => &[
             KeyChord {
-                modifiers: MOD_CTRL,
-                key: HotkeyLogicalKey::WheelDown,
+                modifiers: 0,
+                key: HotkeyLogicalKey::WheelUp,
             },
             KeyChord {
                 modifiers: 0,
@@ -455,8 +481,8 @@ pub fn default_key_chords(action_id: HotkeyActionId) -> &'static [KeyChord] {
         ],
         HotkeyActionId::ZoomOut => &[
             KeyChord {
-                modifiers: MOD_CTRL,
-                key: HotkeyLogicalKey::WheelUp,
+                modifiers: 0,
+                key: HotkeyLogicalKey::WheelDown,
             },
             KeyChord {
                 modifiers: 0,
@@ -523,6 +549,10 @@ pub fn default_key_chords(action_id: HotkeyActionId) -> &'static [KeyChord] {
             modifiers: MOD_CTRL,
             key: HotkeyLogicalKey::Egui(egui::Key::ArrowDown),
         }],
+        HotkeyActionId::BrightnessReset => &[KeyChord {
+            modifiers: MOD_CTRL | MOD_SHIFT,
+            key: HotkeyLogicalKey::Egui(egui::Key::Num0),
+        }],
         HotkeyActionId::DeleteToRecycleBin => &[KeyChord {
             modifiers: 0,
             key: HotkeyLogicalKey::Egui(egui::Key::Delete),
@@ -530,6 +560,22 @@ pub fn default_key_chords(action_id: HotkeyActionId) -> &'static [KeyChord] {
         HotkeyActionId::PermanentDelete => &[KeyChord {
             modifiers: MOD_SHIFT,
             key: HotkeyLogicalKey::Egui(egui::Key::Delete),
+        }],
+        HotkeyActionId::CopyImage => &[KeyChord {
+            modifiers: MOD_CTRL,
+            key: HotkeyLogicalKey::Egui(egui::Key::C),
+        }],
+        HotkeyActionId::Categories => &[KeyChord {
+            modifiers: 0,
+            key: HotkeyLogicalKey::Egui(egui::Key::F2),
+        }],
+        HotkeyActionId::UndoCategory => &[KeyChord {
+            modifiers: MOD_CTRL,
+            key: HotkeyLogicalKey::Egui(egui::Key::Z),
+        }],
+        HotkeyActionId::EditImage => &[KeyChord {
+            modifiers: MOD_CTRL,
+            key: HotkeyLogicalKey::Egui(egui::Key::E),
         }],
         HotkeyActionId::PrintCurrent => &[KeyChord {
             modifiers: MOD_CTRL,

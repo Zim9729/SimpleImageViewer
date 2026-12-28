@@ -20,7 +20,7 @@ use crate::hdr::types::{HdrImageMetadata, HdrReference, HdrTransferFunction};
 pub(crate) fn is_heif_brand(brand: &[u8]) -> bool {
     matches!(
         brand,
-        b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1"
+        b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1" | b"avci" | b"avcs"
     )
 }
 

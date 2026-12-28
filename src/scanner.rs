@@ -693,7 +693,7 @@ fn has_matching_stem(path: &Path, stems: &HashMap<PathBuf, HashSet<OsString>>) -
 fn is_jpeg_path(path: &Path) -> bool {
     path.extension()
         .and_then(OsStr::to_str)
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg"))
+        .is_some_and(crate::formats::is_jpeg_extension)
 }
 
 fn is_raw_path(path: &Path) -> bool {

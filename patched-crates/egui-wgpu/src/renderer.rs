@@ -7,6 +7,34 @@ use epaint::{PaintCallbackInfo, Primitive, Vertex, emath::NumExt as _};
 
 use wgpu::util::DeviceExt as _;
 
+// Both egui and this renderer allocate texture IDs sequentially. Reserve the
+// high byte of a draw-only ID to distinguish meshes using the same texture at
+// different brightness levels. Texture uploads and frees always use the real ID.
+const DRAW_TAG_SHIFT: u32 = 56;
+const TEXTURE_ID_MASK: u64 = (1 << DRAW_TAG_SHIFT) - 1;
+
+/// Return a mesh texture ID for drawing an SDR image with an sRGB brightness
+/// offset in percent. An unadjusted image keeps its original ID.
+pub fn image_brightness_id(texture: epaint::TextureId, percent: i32) -> epaint::TextureId {
+    if percent == 0 {
+        return texture;
+    }
+    // Instance zero is the regular egui draw. 1..=201 encode -100..=100.
+    let tag = ((percent.clamp(-100, 100) + 101) as u64) << DRAW_TAG_SHIFT;
+    match texture {
+        epaint::TextureId::Managed(id) => epaint::TextureId::Managed(id | tag),
+        epaint::TextureId::User(id) => epaint::TextureId::User(id | tag),
+    }
+}
+
+fn image_draw_parameters(texture: epaint::TextureId) -> (epaint::TextureId, u32) {
+    use epaint::TextureId::{Managed, User};
+    match texture {
+        Managed(id) => (Managed(id & TEXTURE_ID_MASK), (id >> DRAW_TAG_SHIFT) as u32),
+        User(id) => (User(id & TEXTURE_ID_MASK), (id >> DRAW_TAG_SHIFT) as u32),
+    }
+}
+
 // --- SimpleImageViewer patch (egui-wgpu `renderer.rs`) ---
 //
 // Symptom: panic in `Renderer::update_buffers` — "Failed to create staging buffer for
@@ -800,7 +828,8 @@ impl Renderer {
                         .next()
                         .expect("You must call .update_buffers() before .render()");
 
-                    if let Some(Texture { bind_group, .. }) = self.textures.get(&mesh.texture_id) {
+                    let (texture_id, instance) = image_draw_parameters(mesh.texture_id);
+                    if let Some(Texture { bind_group, .. }) = self.textures.get(&texture_id) {
                         render_pass.set_bind_group(1, bind_group, &[]);
                         render_pass.set_index_buffer(
                             self.index_buffer.buffer.slice(
@@ -814,7 +843,13 @@ impl Renderer {
                                 vertex_buffer_slice.start as u64..vertex_buffer_slice.end as u64,
                             ),
                         );
-                        render_pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
+                        // One instance per mesh. Carry the offset without updating a
+                        // shared uniform or re-uploading any image pixels.
+                        render_pass.draw_indexed(
+                            0..mesh.indices.len() as u32,
+                            0,
+                            instance..instance + 1,
+                        );
                     } else {
                         log::warn!("Missing texture: {:?}", mesh.texture_id);
                     }

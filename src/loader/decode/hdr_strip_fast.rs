@@ -31,6 +31,7 @@ fn finish_hdr_float_strip(
     path: &Path,
     logical: (u32, u32),
     preview: (u32, u32, Vec<u8>),
+    max_side: u32,
 ) -> Result<StripWithLogicalSize, String> {
     let (width, height, pixels) = preview;
     if width == 0 || height == 0 {
@@ -39,7 +40,12 @@ fn finish_hdr_float_strip(
             path.display()
         ));
     }
-    Ok((DecodedImage::new(width, height, pixels), logical))
+    // An EXR decoder can return the next larger native mip level.
+    let decoded = DecodedImage::new(width, height, pixels);
+    Ok((
+        crate::loader::downsample_decoded_for_strip(&decoded, max_side)?,
+        logical,
+    ))
 }
 
 fn open_exr_source(
@@ -87,7 +93,7 @@ where
     // Same max bound on both axes (directory-tree convention); aspect is preserved inside
     // `generate_sdr_preview` via preview_dimensions / nearest sampling.
     match source.generate_sdr_preview(max_side, max_side) {
-        Ok(preview) => Some(finish_hdr_float_strip(path, logical, preview)),
+        Ok(preview) => Some(finish_hdr_float_strip(path, logical, preview, max_side)),
         Err(err) => {
             log::debug!(
                 "[DirectoryTree] {format_label} strip fast path preview failed for {}: {err}",
@@ -96,6 +102,20 @@ where
             None
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn native_mip_larger_than_strip_is_bounded_without_changing_logical_size() {
+    let (strip, logical) = finish_hdr_float_strip(
+        Path::new("native.exr"),
+        (512, 256),
+        (64, 32, vec![128; 64 * 32 * 4]),
+        16,
+    )
+    .unwrap();
+    assert_eq!((strip.width, strip.height), (16, 8));
+    assert_eq!(logical, (512, 256));
 }
 
 /// Sparse nearest / mip-aware SDR preview for OpenEXR and Radiance `.hdr` strips.

@@ -37,7 +37,7 @@ pub(crate) fn draw_ripple_rings(ui: &egui::Ui, center: Pos2, current_radius: f32
 
 pub(crate) fn draw_ripple_old_image(
     ui: &egui::Ui,
-    prev: &egui::TextureHandle,
+    prev: egui::TextureId,
     p_dest: Rect,
     center: Pos2,
     current_radius: f32,
@@ -45,7 +45,7 @@ pub(crate) fn draw_ripple_old_image(
     angle: f32,
 ) {
     let mut mesh = build_ripple_old_image_mesh(p_dest, center, current_radius, rotation, angle);
-    mesh.texture_id = prev.id();
+    mesh.texture_id = prev;
     ui.painter()
         .with_clip_rect(p_dest)
         .add(egui::Shape::mesh(mesh));

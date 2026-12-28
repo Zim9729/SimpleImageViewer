@@ -237,7 +237,7 @@ impl ImageViewerApp {
                 uv,
                 &layout,
                 PlaneDrawSource::SdrTexture {
-                    texture_id: preview.id(),
+                    texture_id: self.view_brightness.texture(preview.id()),
                     color: Color32::WHITE,
                 },
             );
@@ -443,7 +443,7 @@ impl ImageViewerApp {
                             draw_sdr_texture_plane(
                                 ui,
                                 screen_rect,
-                                handle.id(),
+                                self.view_brightness.texture(handle.id()),
                                 *tile_screen_rect,
                                 *uv,
                                 Color32::WHITE,
