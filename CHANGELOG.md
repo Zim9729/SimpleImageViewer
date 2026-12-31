@@ -2,17 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [3.2.0] - 2026-12-31
+
+### Added
+- **Image editor**: Right-click an image or press `Ctrl + E` to open the editor. Live-preview sliders for brightness, contrast, saturation and warmth, crop and resize, then export to JPEG, PNG, WebP, BMP, TIFF, GIF, ICO, TGA, QOI, PAM, PPM, PGM or Farbfeld. Copies contain a single SDR frame.
+- **Viewing brightness**: `Ctrl + ↑` / `Ctrl + ↓` adjusts SDR brightness by 5 points, or drag **Brightness** in the context menu. `Ctrl + Shift + 0` resets. The source file is never modified.
+- **Image classification**: Press `F2` or choose **Classify images** to label files as Normal, Abnormal, Review, Blurry or Other. Copy, move or tag-only modes with per-category destinations, undo, filtering, resume and CSV export. Records persist in `siv_categories.json`.
+- **Document, drawing and model previews** (Windows): PDF and PDF-compatible AI pages, OFD documents, DWG/DXF drawings, DWF sheets, STEP/STP assemblies, STL meshes and OBJ models join the ten preview extensions.
+- **DWG/DXF sheet views**: Multi-frame drawings open on a model overview followed by each detected sheet in reading order, plus annotation clusters and layouts. Deep zoom redraws vectors up to 204800% with a 3840 px / 9 MP cap and device-pixel hairlines.
+- **Continuous PDF reading**: Multipage PDFs stack vertically for wheel and drag scrolling, with a five-page full-render cache and nearby-page prefetch.
+- **3D model views**: Orthographic and perspective camera controls, 15° arrow steps and a mesh overlay for STEP/STP/STL/OBJ.
+- **141 image formats**: Additional legacy bitmaps, fax, metafiles, icons, textures, JPEG 2000, SVG/SVGZ and floating-point formats join the supported set.
+- **Context menu editor**: Reorder, enable/disable and extend right-click entries with custom commands (`%1` = current image path).
+- **Windows default apps**: `F1` → **System → Associate Formats** lists effective defaults per type with bulk registration for this copy.
+- **Copy / cut to folder**: `Ctrl + Shift + C` / `Ctrl + Shift + X` with a folder browser, overwrite control and cross-volume safe moves.
+- **Go to image**: Press `G` to jump to any index.
 
 ### Improved
-- **Updated libraries**: Image decoding libraries are upgraded.
-- Windows reuses the renderer when paging through vector DWG, DXF, DWF and PDF-compatible Illustrator files. Moving to a new region or page can cancel a pending render.
-- DWG and DXF previews compute entity bounds once per set of sheets. They use local fallback fonts for missing glyphs and embed a checked subset of each font when permitted.
+- **Vector preview sessions**: DWG, DXF, DWF, PDF and PDF-compatible AI reuse the warm renderer across pages. Directory thumbnails load while a document stays open, and moving to a new region or page cancels pending renders.
+- **DWG/DXF rendering**: Entity bounds are computed once per sheet set; curved and wide lightweight polylines crossing a sheet edge are preserved; fallback fonts cover Chinese and engineering symbols with checked per-glyph subsets.
+- **Session warm-up**: The Windows PDF pipeline initializes on a background thread during CAD conversion and only once per process.
+- **Default scale mode**: New installs open images at original size; `Z` still toggles fit-to-window.
 
 ### Fixed
-- **Windows packages**: Windows builds include an updated AV1 decoder.
-- Directory thumbnails can load while a vector document stays open. Zooming into Illustrator and vector DWF pages now redraws the visible region.
-- Cropped CAD sheets retain the background and include wide and curved lightweight polylines that cross a sheet edge. Straight polyline borders are recognized as sheet frames.
+- **Windows packages**: Updated AV1 decoder.
+- Cropped CAD sheets keep the configured background; borderline regions fall back to the overview instead of risking clipped ink.
+- Rare BMP decoder inputs with invalid plane counts or overlapping bit masks are rejected safely.
+- DWF packages with only embedded previews are identified instead of misrouted to the vector path.
+- Modal dialogs block background interaction; file transfers reject same-file and hard-link targets even with overwrite enabled.
 
 ## [3.1.7] - 2026-12-19
 
