@@ -6,7 +6,7 @@
 app.title: "Simple Image Viewer"
 app.window_title: "⚙  Settings"
 
-preview.input_limit: "Preview requires a valid file no larger than 128 MiB."
+preview.input_limit: "Preview requires a valid file no larger than 256 MiB."
 preview.pdf_error: "Cannot preview this PDF. It may be encrypted, damaged or too complex."
 preview.ai_error: "Cannot preview this AI file. Save it in Illustrator with Create PDF Compatible File enabled."
 preview.ofd_error: "Cannot preview this OFD. It may be encrypted, damaged or missing resources."

@@ -72,7 +72,7 @@ pub(crate) fn is_preview(path: &Path) -> bool {
 }
 
 type Result<T> = std::result::Result<T, String>;
-const MAX_INPUT: u64 = 128 * 1024 * 1024;
+const MAX_INPUT: u64 = 256 * 1024 * 1024;
 const NORMAL: u32 = 2400;
 const DETAIL: u32 = 3840;
 

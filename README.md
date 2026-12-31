@@ -166,7 +166,7 @@ Classification checks records on opening the panel. Large galleries are indexed 
 - **Pages** — Click Previous or Next, enter a page number or use the default `PageUp` and `PageDown` bindings inside a multipage file. In multipage PDFs, `A` / `D` and `↑` / `↓` also turn pages. Use `←` / `→` to change files. Custom bindings and directory list focus take precedence.
 - **Models** — Select a 3D view or one of six orthogonal views. Each toolbar arrow changes the camera angle by 15°. Mesh overlays triangle edges. Use the original CAD application for measurements.
 - **Copy and edit** — HD renders again from the source. Pages normally use 2400 or 3840 pixels on the long side. Models use 1680 × 1260 or 3000 × 2250. Embedded previews retain their limited resolution. `Ctrl + C` copies rendered pixels and `Ctrl + E` exports a raster copy of the current page or view. Classification, file copy, move and deletion affect the entire source file.
-- **Limits** — Inputs up to 128 MiB and models up to one million triangles. Up to two workers run concurrently with a 1 GiB limit per worker on Windows. The 35 second main view and 16 second thumbnail deadlines include queue time. Very complex or malformed files may fail to render.
+- **Limits** — Inputs up to 256 MiB and models up to one million triangles. Up to two workers run concurrently with a 1 GiB limit per worker on Windows. The 35 second main view and 16 second thumbnail deadlines include queue time. Very complex or malformed files may fail to render.
 
 ## Classify and copy while viewing
 

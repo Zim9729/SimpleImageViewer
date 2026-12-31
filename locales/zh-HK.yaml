@@ -6,7 +6,7 @@
 app.title: "簡易圖片檢視器"
 app.window_title: "⚙  設定"
 
-preview.input_limit: "預覽僅支援不超過 128 MiB 的有效檔案。"
+preview.input_limit: "預覽僅支援不超過 256 MiB 的有效檔案。"
 preview.pdf_error: "無法預覽此 PDF。請檢查文件是否加密、損毀或過於複雜。"
 preview.ai_error: "無法預覽此 AI。請在 Illustrator 另存時勾選「建立 PDF 相容檔案」。"
 preview.ofd_error: "無法預覽此 OFD。請檢查文件是否加密、損毀或缺少資源。"
