@@ -32,9 +32,9 @@ pub const DIRECTORY_TREE_DEFAULT_INNER_HEIGHT: u32 = 640;
 #[derive(Default)]
 pub enum ScaleMode {
     /// Fit the image inside the current window, preserving aspect ratio.
-    #[default]
     FitToWindow,
     /// Display at the image's natural pixel size (1 logical unit per pixel).
+    #[default]
     OriginalSize,
 }
 
@@ -534,7 +534,7 @@ impl Default for Settings {
             auto_switch: false,
             auto_switch_interval: default_interval(),
             random_slideshow_order: false,
-            scale_mode: ScaleMode::FitToWindow,
+            scale_mode: ScaleMode::OriginalSize,
             transition_style: default_transition_style(),
             transition_ms: default_transition_ms(),
             play_music: false,
